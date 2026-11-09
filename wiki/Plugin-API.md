@@ -57,6 +57,7 @@ void Register()
 | `SetItemLabel`, `SetItemDescription`, `SetItemEnabled`, `SetItemVisible`, `SetItemValue`, `GetItemValue` | Read or change an item. |
 | `OpenMenu`, `CloseMenu` | Open or close a menu while the main or pause menu is open. |
 | `ChangeVanillaEntry`, `RemoveVanillaChange` | Hide or move a vanilla entry. |
+| `AddToSettings`, `RemoveFromSettings` | Show a menu in the game's Settings. See [Vanilla Settings](https://github.com/DeisDev/Menu-Helper/wiki/Vanilla-Settings). |
 | `ShowMessageBox`, `ShowConfirm`, `ShowNotification` | See [Dialogs](https://github.com/DeisDev/Menu-Helper/wiki/Dialogs). |
 | `GetSavedValue`, `SetSavedValue` | Read or write a saved value without an item. |
 | `RegisterSettingListener`, `RegisterActionListener` | Get changes and actions of a mod, for example of its JSON menu. |

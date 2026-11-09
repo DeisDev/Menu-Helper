@@ -95,6 +95,9 @@ target("MenuHelperSWF")
             "-jar", path.join(sdk, "lib", "mxmlc.jar"),
             "+flexlib=" .. path.join(sdk, "frameworks"),
             "-load-config=",
+            -- An ActionScript-only template: no Flex theme or system fonts, so an SDK without them builds it too.
+            "-compiler.theme=",
+            "-compiler.fonts.local-fonts-snapshot=",
             "-external-library-path=" .. playerglobal,
             "-target-player=11.2",
             "-swf-version=15",

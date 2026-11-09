@@ -76,5 +76,15 @@
 	"Only visible while SHOW EXTRA ROW is checked.": "Nur sichtbar, solange ZUSATZZEILE ANZEIGEN aktiviert ist.",
 	"ASK ME": "FRAG MICH",
 	"Shows a confirm over this page.": "Zeigt eine Rückfrage über dieser Seite.",
-	"Do you really want to test the confirm?": "Möchtest du die Rückfrage wirklich testen?"
+	"Do you really want to test the confirm?": "Möchtest du die Rückfrage wirklich testen?",
+	"MENU HELPER EXAMPLE": "MENU-HELPER-BEISPIEL",
+	"SHOW EXAMPLE HUD": "BEISPIEL-HUD ANZEIGEN",
+	"A checkbox on the vanilla DISPLAY page.": "Ein Kontrollkästchen auf der Spielseite ANZEIGE.",
+	"EXAMPLE HUD SIZE": "GRÖSSE DES BEISPIEL-HUDS",
+	"EXAMPLE HUD MODE": "MODUS DES BEISPIEL-HUDS",
+	"EXAMPLE HUD KEY": "TASTE FÜR DAS BEISPIEL-HUD",
+	"EXAMPLE HUD COLOR": "FARBE DES BEISPIEL-HUDS",
+	"EXAMPLE CHIME": "BEISPIEL-SIGNALTON",
+	"A slider on the vanilla AUDIO page.": "Ein Schieberegler auf der Spielseite AUDIO.",
+	"EXAMPLE CHIME ON SAVE": "SIGNALTON BEIM SPEICHERN"
 }

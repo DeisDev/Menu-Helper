@@ -13,6 +13,7 @@ typedef uint32_t MenuHelper_MenuId;
 typedef uint32_t MenuHelper_ItemId;
 typedef uint32_t MenuHelper_ChangeId;
 typedef uint32_t MenuHelper_BoxId;
+typedef uint32_t MenuHelper_SettingsId;
 #define MENUHELPER_INVALID_ID 0u
 
 enum MenuHelper_Menu {
@@ -38,6 +39,14 @@ enum MenuHelper_VanillaEntry {
 	MENUHELPER_VANILLA_CREATIONCLUB = 12,
 	MENUHELPER_VANILLA_TRANSFERSAVE = 13,
 	MENUHELPER_VANILLA_INSTALLED_CONTENT = 14
+};
+
+/* Where AddToSettings shows a menu: a vanilla Settings page, or a new category. */
+enum MenuHelper_SettingsPage {
+	MENUHELPER_SETTINGS_CATEGORY = -1, /* A new category after AUDIO that opens the menu. */
+	MENUHELPER_SETTINGS_GAMEPLAY = 0,
+	MENUHELPER_SETTINGS_DISPLAY = 2,
+	MENUHELPER_SETTINGS_AUDIO = 3
 };
 
 enum MenuHelper_MenuKind {
@@ -170,6 +179,19 @@ typedef struct MenuHelper_VanillaChangeDesc {
 	int32_t  move;       /* Rows to move the entry by. Positive moves it down. */
 } MenuHelper_VanillaChangeDesc;
 
+/* Adds an items menu to the vanilla Settings of the main menu, the pause menu, or both.
+   On GAMEPLAY, DISPLAY and AUDIO the menu's visible items are shown at the end of that page, after the vanilla
+   settings and the items of menus added before. The menu's onOpen and onClose run when the page opens and closes.
+   Vanilla DEFAULTS on the page also resets the menu, like the menu's own DEFAULTS button.
+   MENUHELPER_SETTINGS_CATEGORY adds a category named label after AUDIO that opens the menu. */
+typedef struct MenuHelper_SettingsDesc {
+	uint32_t          structSize; /* sizeof(MenuHelper_SettingsDesc) */
+	uint32_t          menus;      /* MenuHelper_Menu bits */
+	int32_t           page;       /* MenuHelper_SettingsPage */
+	MenuHelper_MenuId menu;       /* Required. A MENUHELPER_MENU_ITEMS menu. */
+	const char*       label;      /* Categories only, required there. Translated with the menu's modName. */
+} MenuHelper_SettingsDesc;
+
 /* A vanilla message box, at the main menu or in game. The game shows one box at a time. */
 typedef struct MenuHelper_MessageBoxDesc {
 	uint32_t                      structSize;  /* sizeof(MenuHelper_MessageBoxDesc) */
@@ -233,7 +255,7 @@ typedef struct MenuHelper_API {
 
 	/* Returns 0 when the box cannot be shown. */
 	MenuHelper_BoxId (*ShowMessageBox)(const MenuHelper_MessageBoxDesc* desc);
-	/* Fails when no MenuHelper menu is open. */
+	/* Fails when no MenuHelper menu and no Settings page with MenuHelper items is open. */
 	MenuHelper_BoxId (*ShowConfirm)(const MenuHelper_ConfirmDesc* desc);
 	/* Shows text at the top left of the HUD, like vanilla notifications. sound is optional, for example
 	   "UIMenuOK". warning uses the warning color. Fails when the HUD is not shown. */
@@ -247,6 +269,10 @@ typedef struct MenuHelper_API {
 	int (*RegisterSettingListener)(const char* modName, MenuHelper_SettingCallback callback, void* user);
 	/* The listener runs when the player presses a JSON menu button or hotkey of modName that has an action. */
 	int (*RegisterActionListener)(const char* modName, MenuHelper_ActionCallback callback, void* user);
+
+	/* See MenuHelper_SettingsDesc. A menu can be added more than once. DestroyMenu also removes it from Settings. */
+	MenuHelper_SettingsId (*AddToSettings)(const MenuHelper_SettingsDesc* desc);
+	int (*RemoveFromSettings)(MenuHelper_SettingsId settings);
 } MenuHelper_API;
 
 /* Exported by MenuHelper.dll. Returns NULL when requestedVersion is 0 or newer than the installed MenuHelper.

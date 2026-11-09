@@ -30,11 +30,22 @@ package
 		private static const CONFIRM_PANEL_CLASS:String = "ConfirmPanel";
 		private static const HELP_PANEL_CLASS:String = "MainMenu_fla.HelpPanel_mc_34";
 		private static const HELP_ENTRY_CLASS:String = "MainMenuHelpListEntry";
+		private static const CATEGORY_ENTRY_CLASS:String = "SettingsCategoryListEntry";
 		private static const BUTTON_HINT_CLASS:String = "Shared.AS3.BSButtonHintData";
 		private static const GLOBAL_FUNC_CLASS:String = "Shared.GlobalFunc";
 		private static const TEXT_FIELD_EX_CLASS:String = "scaleform.gfx.TextFieldEx";
 		private static const CONTROL_CLASSES:Array = ["Option_Scrollbar", "Option_OptionStepper", "Option_Checkbox"];
 		private static const STEPPER_ARROWS:Array = ["LeftArrow_mc", "RightArrow_mc", "LeftCatcher_mc", "RightCatcher_mc"];
+
+		// MainMenu.as states, and the BGSCodeObj functions that fill each Settings page with its index.
+		private static const SETTINGS_CATEGORY_STATE:String = "SETTINGS_CATEGORY_STATE";
+		private static const OPTIONS_LISTS_STATE:String = "OPTIONS_LISTS_STATE";
+		private static const DEFAULT_SETTINGS_CONFIRM_STATE:String = "DEFAULT_SETTINGS_CONFIRM_STATE";
+		private static const SETTINGS_REQUESTS:Array = [["RequestGameplayOptions", 0], ["RequestDisplayOptions", 2], ["RequestAudioOptions", 3]];
+		private static const SETTINGS_VALUE_CHANGE:String = "onSettingsValueChange";
+		// Vanilla setting IDs are small numbers or form IDs of sound categories. Forms from plugins never start with 0xFF.
+		private static const SETTINGS_ID_BASE:uint = 0xFF000000;
+		private static const CATEGORY_MARKER:String = "menuHelperCategory";
 
 		private static const TARGET_LIST:String = "settingsCategoryList";
 		private static const TARGET_OPTIONS:String = "settingsList";
@@ -106,6 +117,17 @@ package
 		private var image:Object;
 		private var helpTextY:Number = NaN;
 		private var helpTextHeight:Number = NaN;
+		// The vanilla Settings page while it shows, with the MenuHelper rows added to it.
+		private var settingsPage:Object;
+		private var settingsReady:Boolean;
+		private var categories:Array = new Array();
+		private var categoryRows:uint;
+		private var categoryBorderHeight:Number = NaN;
+		private var resetReported:Boolean;
+		// The vanilla panel under MenuHelper menus, confirms and hotkey prompts, and its list once it takes input again.
+		private var base:Object;
+		private var resumingList:Object;
+		private var resumeFrames:int;
 
 		public function MenuHelper()
 		{
@@ -137,6 +159,7 @@ package
 				return;
 			}
 			this.menu.parent["MenuHelperUI"] = this;
+			this.AttachToSettings();
 			addEventListener(Event.ENTER_FRAME, this.onEnterFrame);
 			this.codeObj.InjectMainEntries();
 			this.codeObj.OnReady();
@@ -181,7 +204,7 @@ package
 			{
 				return false;
 			}
-			if (this.stack.length == 0)
+			if (!this.IsActive())
 			{
 				this.BeginSession();
 			}
@@ -260,6 +283,10 @@ package
 
 		public function CloseAll():void
 		{
+			if (this.confirm != null)
+			{
+				this.EndConfirm(false);
+			}
 			while (this.stack.length > 0)
 			{
 				this.CloseTop();
@@ -290,7 +317,7 @@ package
 		// Native button events. Actions run on release, and confirm answers only for keys pressed while it shows.
 		public function ProcessUserEvent(name:String, released:Boolean, pressed:Boolean):Boolean
 		{
-			if (this.stack.length == 0)
+			if (!this.IsActive())
 			{
 				return false;
 			}
@@ -341,9 +368,13 @@ package
 		public function ShowConfirm(confirmId:uint, text:String):Boolean
 		{
 			var PanelClass:Class = this.FindClass(CONFIRM_PANEL_CLASS);
-			if (this.stack.length == 0 || this.confirm != null || this.capture != null || PanelClass == null)
+			if ((this.stack.length == 0 && !this.SettingsPageShown()) || this.confirm != null || this.capture != null || PanelClass == null)
 			{
 				return false;
+			}
+			if (!this.IsActive())
+			{
+				this.BeginSession();
 			}
 			var vanilla:MovieClip = this.menu.ConfirmPanel_mc;
 			var panel:MovieClip = new PanelClass() as MovieClip;
@@ -365,12 +396,18 @@ package
 		public function BeginCapture(menuId:uint, prompt:String):Boolean
 		{
 			var top:Object = this.TopMenu();
-			if (top == null || top.id != menuId || top.layout != LAYOUT_OPTIONS || this.confirm != null || this.capture != null)
+			var onPage:Boolean = top == null && this.SettingsPageShown() && this.PageShowsMenu(menuId);
+			var onTop:Boolean = top != null && top.id == menuId && top.layout == LAYOUT_OPTIONS;
+			if (!(onTop || onPage) || this.confirm != null || this.capture != null)
 			{
 				return false;
 			}
-			this.capture = {"menuId": menuId};
-			this.FindClass(GLOBAL_FUNC_CLASS).SetText(top.panel.GuideText_tf, prompt, false);
+			if (!this.IsActive())
+			{
+				this.BeginSession();
+			}
+			this.capture = {"menuId": menuId, "onPage": onPage};
+			this.FindClass(GLOBAL_FUNC_CLASS).SetText(onPage ? this.menu.OptionsPanel_mc.GuideText_tf : top.panel.GuideText_tf, prompt, false);
 			this.UpdateInput();
 			this.UpdateHints();
 			return true;
@@ -378,18 +415,47 @@ package
 
 		public function EndCapture():void
 		{
-			if (this.capture == null)
+			var ended:Object = this.capture;
+			if (ended == null)
 			{
 				return;
 			}
 			this.capture = null;
 			this.inputResumeFrames = INPUT_RESUME_FRAMES;
 			var top:Object = this.TopMenu();
-			if (top != null)
+			if (ended.onPage && this.settingsPage != null)
+			{
+				this.UpdateGuideText(this.settingsPage);
+			}
+			else if (top != null)
 			{
 				this.UpdateGuideText(top);
 			}
+			if (!this.IsActive())
+			{
+				this.EndSession();
+				return;
+			}
 			this.UpdateHints();
+		}
+
+		// Called by MenuHelper after mods changed what they add to Settings, or changed items shown there.
+		public function RefreshSettings():void
+		{
+			if (!this.settingsReady)
+			{
+				return;
+			}
+			var categories:Array = this.codeObj.GetSettingsCategories() || new Array();
+			if (!this.SameCategories(categories, this.categories))
+			{
+				this.categories = categories;
+				this.SyncCategoryRows();
+			}
+			if (this.SettingsPageShown())
+			{
+				this.RefreshSettingsRows();
+			}
 		}
 
 		public function SetSwatchColor(menuId:uint, color:uint):void
@@ -401,8 +467,35 @@ package
 			}
 		}
 
+		private function IsActive():Boolean
+		{
+			return this.stack.length > 0 || this.confirm != null || this.capture != null;
+		}
+
 		private function BeginSession():void
 		{
+			var state:String = this.menu.currentState;
+			if (state == SETTINGS_CATEGORY_STATE)
+			{
+				this.base = {"panel": this.menu.SettingsPanel_mc, "list": this.CategoryList()};
+			}
+			else if (state == OPTIONS_LISTS_STATE)
+			{
+				this.base = {"panel": this.menu.OptionsPanel_mc, "list": this.OptionsList()};
+			}
+			else
+			{
+				this.base = null;
+			}
+			if (this.base != null)
+			{
+				if (this.resumingList == this.base.list)
+				{
+					this.resumingList = null;
+				}
+				this.base.list.disableInput = true;
+				this.base.panel.mouseChildren = false;
+			}
 			this.vanillaButtons = this.codeObj.GetButtonHintData();
 			if (this.vanillaButtons != null)
 			{
@@ -425,7 +518,17 @@ package
 				this.hintButtons = null;
 			}
 			this.ApplyBackgrounds();
-			stage.focus = this.menu.MainPanel_mc.List_mc;
+			if (this.base == null)
+			{
+				stage.focus = this.menu.MainPanel_mc.List_mc;
+				return;
+			}
+			this.base.panel.visible = true;
+			this.base.panel.mouseChildren = true;
+			stage.focus = this.base.list;
+			this.resumingList = this.base.list;
+			this.resumeFrames = INPUT_RESUME_FRAMES;
+			this.base = null;
 		}
 
 		// Item menus use the vanilla second panel. Pages use the vanilla HELP text panel and hide the main list while they show a topic list.
@@ -433,7 +536,7 @@ package
 		{
 			var top:Object = this.TopMenu();
 			var pages:Boolean = top != null && top.layout == LAYOUT_PAGES;
-			this.menu.ShowSecondPanelBackground(top != null && !pages);
+			this.menu.ShowSecondPanelBackground(top != null ? !pages : this.base != null);
 			this.ShowTopicPanel(pages);
 			this.menu.MainPanel_mc.visible = !pages || top.single;
 		}
@@ -450,7 +553,7 @@ package
 		private function UpdateHints():void
 		{
 			var top:Object = this.TopMenu();
-			if (this.vanillaButtons == null || top == null)
+			if (this.vanillaButtons == null || !this.IsActive())
 			{
 				return;
 			}
@@ -492,7 +595,10 @@ package
 			var top:Object = this.TopMenu();
 			if (top == null)
 			{
-				this.EndSession();
+				if (!this.IsActive())
+				{
+					this.EndSession();
+				}
 				return;
 			}
 			this.UpdatePanels();
@@ -516,8 +622,15 @@ package
 			}
 			removeChild(ended.panel);
 			this.inputResumeFrames = INPUT_RESUME_FRAMES;
-			this.UpdateInput();
-			this.UpdateHints();
+			if (this.IsActive())
+			{
+				this.UpdateInput();
+				this.UpdateHints();
+			}
+			else
+			{
+				this.EndSession();
+			}
 			this.PlaySound(result ? "PlayOKSound" : "PlayCancelSound");
 			this.codeObj.OnConfirmResult(ended.id, result);
 		}
@@ -625,6 +738,10 @@ package
 				}
 				shown = shown && record.popup;
 			}
+			if (this.base != null)
+			{
+				this.base.panel.visible = shown;
+			}
 			this.ApplyBackgrounds();
 			this.UpdateInput();
 		}
@@ -708,13 +825,7 @@ package
 			var entries:Array = new Array();
 			for each (var item:Object in items)
 			{
-				var entry:Object = {
-					"text": item.text,
-					"disabled": item.disabled,
-					"itemId": item.itemId,
-					"itemType": item.itemType,
-					"guideText": item.description
-				};
+				var entry:Object = this.FillEntry(new Object(), item);
 				if (target.layout == LAYOUT_PAGES)
 				{
 					entry.title = item.title;
@@ -727,21 +838,7 @@ package
 				{
 					entry.ID = item.itemId;
 					entry.movieType = this.MovieTypeFor(item.itemType);
-					entry.value = item.value;
-					entry.step = item.step;
-					if (item.options != undefined)
-					{
-						entry.options = item.options;
-					}
-					if (item.itemType == TYPE_SLIDER)
-					{
-						entry.minValue = item.minValue;
-						entry.maxValue = item.maxValue;
-						entry.stepValue = item.stepValue;
-						entry.decimals = item.decimals;
-						entry.format = item.format;
-						entry.decimalSeparator = item.decimalSeparator;
-					}
+					this.FillOptionsEntry(entry, item);
 				}
 				entries.push(entry);
 			}
@@ -761,6 +858,36 @@ package
 				list.InvalidateData();
 			}
 			this.settingItems = false;
+		}
+
+		private function FillEntry(entry:Object, item:Object):Object
+		{
+			entry.text = item.text;
+			entry.disabled = item.disabled;
+			entry.menuId = item.menuId;
+			entry.itemId = item.itemId;
+			entry.itemType = item.itemType;
+			entry.guideText = item.description;
+			return entry;
+		}
+
+		private function FillOptionsEntry(entry:Object, item:Object):void
+		{
+			entry.value = item.value;
+			entry.step = item.step;
+			if (item.options != undefined)
+			{
+				entry.options = item.options;
+			}
+			if (item.itemType == TYPE_SLIDER)
+			{
+				entry.minValue = item.minValue;
+				entry.maxValue = item.maxValue;
+				entry.stepValue = item.stepValue;
+				entry.decimals = item.decimals;
+				entry.format = item.format;
+				entry.decimalSeparator = item.decimalSeparator;
+			}
 		}
 
 		private function MovieTypeFor(itemType:uint):uint
@@ -842,7 +969,7 @@ package
 		private function ReportSelection(target:Object):void
 		{
 			var entry:Object = target.list.selectedEntry;
-			var itemId:uint = entry != null ? entry.itemId : 0;
+			var itemId:uint = entry != null && entry.itemId != undefined ? entry.itemId : 0;
 			if (this.settingItems || itemId == target.reportedId)
 			{
 				return;
@@ -850,7 +977,7 @@ package
 			target.reportedId = itemId;
 			if (itemId != 0)
 			{
-				this.codeObj.OnItemSelect(target.id, itemId);
+				this.codeObj.OnItemSelect(entry.menuId, itemId);
 			}
 		}
 
@@ -870,7 +997,14 @@ package
 				{
 					continue;
 				}
-				clip.alpha = entry.disabled ? DISABLED_ALPHA : 1;
+				// Vanilla rows on a Settings page reuse row clips that showed MenuHelper rows.
+				var vanilla:Boolean = entry.itemId == undefined;
+				clip.alpha = entry.disabled && !vanilla ? DISABLED_ALPHA : 1;
+				if (vanilla)
+				{
+					this.UpdateValueField(clip, null, entry);
+					continue;
+				}
 				var control:MovieClip = this.FindControl(clip);
 				if (control == null)
 				{
@@ -1000,10 +1134,396 @@ package
 			{
 				this.UpdateInput();
 			}
+			if (this.resumingList != null && --this.resumeFrames <= 0)
+			{
+				this.resumingList.disableInput = false;
+				this.resumingList = null;
+			}
 			var top:Object = this.TopMenu();
 			if (top != null && top.layout == LAYOUT_OPTIONS)
 			{
 				this.ApplyRowStates(top);
+			}
+			if (this.settingsReady)
+			{
+				this.UpdateSettings();
+			}
+		}
+
+		// Vanilla refills the category list and leaves Settings pages from paths MenuHelper cannot hook.
+		private function UpdateSettings():void
+		{
+			this.resetReported = false;
+			if (this.categories.length > 0 && !this.HasCategoryRows())
+			{
+				this.SyncCategoryRows();
+			}
+			if (this.settingsPage == null)
+			{
+				return;
+			}
+			if (!this.SettingsPageShown())
+			{
+				this.settingsPage = null;
+				this.codeObj.OnSettingsPageClosed();
+				return;
+			}
+			this.ApplyRowStates(this.settingsPage);
+		}
+
+		private function AttachToSettings():void
+		{
+			var vanilla:Object = this.menu.BGSCodeObj;
+			var missing:Array = new Array();
+			for each (var request:Array in SETTINGS_REQUESTS)
+			{
+				if (!(request[0] in vanilla))
+				{
+					missing.push("Menu_mc.BGSCodeObj." + request[0]);
+				}
+			}
+			if (!(SETTINGS_VALUE_CHANGE in vanilla))
+			{
+				missing.push("Menu_mc.BGSCodeObj." + SETTINGS_VALUE_CHANGE);
+			}
+			if (!("Fader_mc" in this.menu.OptionsPanel_mc) || !("SettingsList_mc" in this.menu.SettingsPanel_mc))
+			{
+				missing.push("Menu_mc.OptionsPanel_mc.Fader_mc or Menu_mc.SettingsPanel_mc.SettingsList_mc");
+			}
+			if (this.FindClass(CATEGORY_ENTRY_CLASS) == null)
+			{
+				missing.push("class " + CATEGORY_ENTRY_CLASS);
+			}
+			if (missing.length > 0)
+			{
+				this.codeObj.Log("mods cannot add to Settings; missing " + missing.join(", "));
+				return;
+			}
+
+			for each (request in SETTINGS_REQUESTS)
+			{
+				vanilla[request[0]] = this.WrapSettingsRequest(vanilla[request[0]], request[1]);
+			}
+			vanilla[SETTINGS_VALUE_CHANGE] = this.WrapSettingsValueChange(vanilla[SETTINGS_VALUE_CHANGE]);
+
+			var options:Object = this.OptionsList();
+			options.addEventListener(ITEM_PRESS, this.onSettingsItemPress);
+			options.addEventListener(SELECTION_CHANGE, this.onSettingsSelectionChange);
+			options.addEventListener(OPTION_VALUE_CHANGE, this.onSettingsRowChange);
+			this.menu.OptionsPanel_mc.addEventListener(KeyboardEvent.KEY_DOWN, this.onSettingsKeyDown, true);
+			this.CategoryList().addEventListener(ITEM_PRESS, this.onCategoryPress);
+			this.settingsReady = true;
+			this.categories = this.codeObj.GetSettingsCategories() || new Array();
+			this.SyncCategoryRows();
+		}
+
+		// Vanilla fills the page's rows through BGSCodeObj, then shows them. MenuHelper rows go after the vanilla ones.
+		// The wrappers live in BGSCodeObj, so they must not capture it: the game frees the menu by clearing
+		// Menu_mc.BGSCodeObj when the menu closes, and a captured reference would keep it, and the menu, alive.
+		private function WrapSettingsRequest(request:Function, page:int):Function
+		{
+			var menu:MovieClip = this.menu;
+			var addRows:Function = this.AddSettingsRows;
+			return function(... args):*
+			{
+				var result:* = request.apply(menu.BGSCodeObj, args);
+				addRows(page, args[0]);
+				return result;
+			};
+		}
+
+		private function WrapSettingsValueChange(valueChange:Function):Function
+		{
+			var menu:MovieClip = this.menu;
+			var isMenuHelperRow:Function = this.OnSettingsValueReported;
+			return function(... args):*
+			{
+				return isMenuHelperRow(args[0]) ? undefined : valueChange.apply(menu.BGSCodeObj, args);
+			};
+		}
+
+		private function AddSettingsRows(page:int, entries:Array):void
+		{
+			if (this.settingsPage == null || this.settingsPage.page != page)
+			{
+				this.settingsPage = {"page": page, "panel": this.menu.OptionsPanel_mc, "list": this.OptionsList(), "layout": LAYOUT_OPTIONS, "lastIndex": -1, "reportedId": 0};
+			}
+			this.settingsPage.rows = this.MakeSettingsRows(this.codeObj.GetSettingsItems(page));
+			for each (var row:Object in this.settingsPage.rows)
+			{
+				entries.push(row);
+			}
+		}
+
+		// Value rows get a defaultVal, so vanilla DEFAULTS reports them; rows without a live control show option 0.
+		private function MakeSettingsRows(items:Array):Array
+		{
+			var rows:Array = new Array();
+			for (var i:int = 0; items != null && i < items.length; ++i)
+			{
+				var item:Object = items[i];
+				var row:MenuHelperSettingsEntry = new MenuHelperSettingsEntry(this.MovieTypeFor(item.itemType));
+				this.FillEntry(row, item);
+				this.FillOptionsEntry(row, item);
+				row.ID = SETTINGS_ID_BASE + i;
+				if (item.itemType >= TYPE_CHECKBOX && item.itemType <= TYPE_COLOR)
+				{
+					row.defaultVal = item.defaultValue;
+				}
+				rows.push(row);
+			}
+			return rows;
+		}
+
+		private function RefreshSettingsRows():void
+		{
+			var target:Object = this.settingsPage;
+			var list:Object = target.list;
+			var entries:Array = list.entryList;
+			var selected:Object = list.selectedEntry;
+			for (var i:int = entries.length - 1; i >= 0; --i)
+			{
+				if (entries[i].itemId != undefined)
+				{
+					entries.splice(i, 1);
+				}
+			}
+			target.rows = this.MakeSettingsRows(this.codeObj.GetSettingsItems(target.page));
+			var index:int = entries.indexOf(selected);
+			for each (var row:Object in target.rows)
+			{
+				if (selected != null && selected.itemId != undefined && row.itemId == selected.itemId)
+				{
+					index = entries.length;
+				}
+				entries.push(row);
+			}
+			list.allowValueOverwrite = true;
+			list.InvalidateData();
+			list.allowValueOverwrite = false;
+			this.SelectIndex(target, index >= 0 ? index : Math.min(list.selectedIndex, entries.length - 1));
+			this.ApplyRowStates(target);
+			if (this.capture == null)
+			{
+				this.UpdateGuideText(target);
+			}
+		}
+
+		// Rows of MenuHelper never reach the game. A report from vanilla DEFAULTS resets the menus on the page, once.
+		private function OnSettingsValueReported(id:*):Boolean
+		{
+			var row:Number = Number(id) - SETTINGS_ID_BASE;
+			if (this.settingsPage == null || !(row >= 0 && row < this.settingsPage.rows.length))
+			{
+				return false;
+			}
+			if (this.menu.currentState == DEFAULT_SETTINGS_CONFIRM_STATE && !this.resetReported)
+			{
+				this.resetReported = true;
+				this.codeObj.OnSettingsReset();
+			}
+			return true;
+		}
+
+		private function SettingsPageShown():Boolean
+		{
+			var state:String = this.menu.currentState;
+			return this.settingsPage != null && (state == OPTIONS_LISTS_STATE || state == DEFAULT_SETTINGS_CONFIRM_STATE);
+		}
+
+		private function PageShowsMenu(menuId:uint):Boolean
+		{
+			for each (var row:Object in this.settingsPage.rows)
+			{
+				if (row.menuId == menuId)
+				{
+					return true;
+				}
+			}
+			return false;
+		}
+
+		private function OptionsList():Object
+		{
+			return this.menu.OptionsPanel_mc.Fader_mc.List_mc;
+		}
+
+		private function CategoryList():Object
+		{
+			return this.menu.SettingsPanel_mc.SettingsList_mc;
+		}
+
+		private function SameCategories(a:Array, b:Array):Boolean
+		{
+			if (a.length != b.length)
+			{
+				return false;
+			}
+			for (var i:int = 0; i < a.length; ++i)
+			{
+				if (a[i].text != b[i].text || a[i].menuId != b[i].menuId)
+				{
+					return false;
+				}
+			}
+			return true;
+		}
+
+		private function HasCategoryRows():Boolean
+		{
+			for each (var entry:Object in this.CategoryList().entryList)
+			{
+				if (entry != null && entry[CATEGORY_MARKER] != undefined)
+				{
+					return true;
+				}
+			}
+			return false;
+		}
+
+		// Mod categories go after the vanilla ones: vanilla opens its pages by row number.
+		private function SyncCategoryRows():void
+		{
+			var list:Object = this.CategoryList();
+			if (!list.initialized)
+			{
+				return;
+			}
+			var entries:Array = list.entryList;
+			for (var i:int = entries.length - 1; i >= 0; --i)
+			{
+				if (entries[i] != null && entries[i][CATEGORY_MARKER] != undefined)
+				{
+					entries.splice(i, 1);
+				}
+			}
+			for each (var category:Object in this.categories)
+			{
+				var entry:Object = {"text": category.text};
+				entry[CATEGORY_MARKER] = category.menuId;
+				entries.push(entry);
+			}
+			this.FitCategoryRows(list, entries.length);
+			list.InvalidateData();
+		}
+
+		// The vanilla category list has rows for the vanilla categories only. Rows are added the way BSScrollingList creates them.
+		private function FitCategoryRows(list:Object, count:uint):void
+		{
+			var first:MovieClip = list.GetClipByIndex(0) as MovieClip;
+			if (first == null)
+			{
+				return;
+			}
+			if (isNaN(this.categoryBorderHeight))
+			{
+				this.categoryBorderHeight = list.border.height;
+				this.categoryRows = list.numListItems;
+			}
+			var rows:uint = Math.max(this.categoryRows, Math.min(count, MAX_LIST_ROWS));
+			var holder:MovieClip = first.parent as MovieClip;
+			var EntryClass:Class = this.FindClass(CATEGORY_ENTRY_CLASS);
+			for (var i:uint = holder.numChildren; i < rows; ++i)
+			{
+				var clip:MovieClip = new EntryClass() as MovieClip;
+				clip.iPlatform = first.iPlatform;
+				clip.clipIndex = i;
+				clip.addEventListener(MouseEvent.MOUSE_OVER, list.onEntryRollover);
+				clip.addEventListener(MouseEvent.CLICK, list.onEntryPress);
+				holder.addChild(clip);
+			}
+			for (i = rows; i < holder.numChildren; ++i)
+			{
+				holder.getChildAt(i).visible = false;
+			}
+			list.numListItems = rows;
+			list.border.height = this.categoryBorderHeight + first.height * (rows - this.categoryRows);
+		}
+
+		private function onCategoryPress(event:Event):void
+		{
+			var entry:Object = this.CategoryList().selectedEntry;
+			if (entry == null || entry[CATEGORY_MARKER] == undefined || this.IsActive())
+			{
+				return;
+			}
+			event.stopPropagation();
+			this.PlaySound("PlayOKSound");
+			this.codeObj.OnCategoryPress(entry[CATEGORY_MARKER]);
+		}
+
+		// Rows without a live control are routed like buttons, so their hidden control never changes.
+		private function onSettingsItemPress(event:Event):void
+		{
+			var entry:Object = this.OptionsList().selectedEntry;
+			if (entry == null || entry.itemId == undefined || this.settingsPage == null)
+			{
+				return;
+			}
+			if (entry.disabled)
+			{
+				event.stopPropagation();
+				this.PlaySound("PlayCancelSound");
+				return;
+			}
+			if (this.HasLiveControl(entry.itemType))
+			{
+				return;
+			}
+			event.stopPropagation();
+			if (entry.itemType == TYPE_TEXT || entry.itemType == TYPE_HEADER)
+			{
+				return;
+			}
+			this.PlaySound("PlayOKSound");
+			this.codeObj.OnItemPress(entry.menuId, entry.itemId);
+		}
+
+		// Vanilla would save the value as a game setting.
+		private function onSettingsRowChange(event:Event):void
+		{
+			var clip:Object = event.target;
+			var entry:Object = this.OptionsList().entryList[clip.itemIndex];
+			if (entry == null || entry.itemId == undefined)
+			{
+				return;
+			}
+			event.stopPropagation();
+			if (!entry.disabled && this.HasLiveControl(entry.itemType))
+			{
+				this.codeObj.OnValueChange(entry.menuId, entry.itemId, clip.value);
+			}
+		}
+
+		private function onSettingsSelectionChange(event:Event):void
+		{
+			var target:Object = this.settingsPage;
+			if (target == null || this.adjustingSelection)
+			{
+				return;
+			}
+			var list:Object = target.list;
+			var index:int = list.selectedIndex;
+			if (index >= 0 && !this.IsSelectable(target, list.entryList[index]))
+			{
+				this.adjustingSelection = true;
+				list.selectedIndex = this.NearestSelectable(target, index, index < target.lastIndex ? -1 : 1);
+				this.adjustingSelection = false;
+			}
+			target.lastIndex = list.selectedIndex;
+			this.ReportSelection(target);
+		}
+
+		private function onSettingsKeyDown(event:KeyboardEvent):void
+		{
+			if (event.keyCode != Keyboard.LEFT && event.keyCode != Keyboard.RIGHT)
+			{
+				return;
+			}
+			var entry:Object = this.OptionsList().selectedEntry;
+			if (entry != null && entry.itemId != undefined && (entry.disabled || !this.HasLiveControl(entry.itemType)))
+			{
+				event.stopPropagation();
 			}
 		}
 

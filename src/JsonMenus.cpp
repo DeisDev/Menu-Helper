@@ -4,6 +4,7 @@
 #include "Papyrus.h"
 #include "Registry.h"
 #include "SavedValues.h"
+#include "Submenus.h"
 #include "Translations.h"
 
 #include <glaze/glaze.hpp>
@@ -65,6 +66,14 @@ namespace MenuHelper::JsonMenus
 			std::optional<std::string>                          menu;
 		};
 
+		struct JsonSettings
+		{
+			std::string                page;
+			std::string                menu;
+			std::optional<std::string> label;
+			std::vector<std::string>   menus{ "main", "pause" };
+		};
+
 		struct JsonVersion
 		{
 			std::int32_t version{ 0 };
@@ -74,6 +83,7 @@ namespace MenuHelper::JsonMenus
 		{
 			std::int32_t                    version{ 0 };
 			std::vector<JsonEntry>          entries;
+			std::vector<JsonSettings>       settings;
 			std::map<std::string, JsonMenu> menus;
 		};
 	}
@@ -118,6 +128,13 @@ namespace MenuHelper::JsonMenus
 			std::pair{ "creationclub"sv, MENUHELPER_VANILLA_CREATIONCLUB },
 			std::pair{ "transfersave"sv, MENUHELPER_VANILLA_TRANSFERSAVE },
 			std::pair{ "installed_content"sv, MENUHELPER_VANILLA_INSTALLED_CONTENT },
+		};
+
+		constexpr std::array kSettingsPages{
+			std::pair{ "category"sv, MENUHELPER_SETTINGS_CATEGORY },
+			std::pair{ "gameplay"sv, MENUHELPER_SETTINGS_GAMEPLAY },
+			std::pair{ "display"sv, MENUHELPER_SETTINGS_DISPLAY },
+			std::pair{ "audio"sv, MENUHELPER_SETTINGS_AUDIO },
 		};
 
 		template <class Callback>
@@ -275,10 +292,10 @@ namespace MenuHelper::JsonMenus
 			return it->second;
 		}
 
-		std::uint32_t MenuBits(const JsonEntry& a_entry, Problems& a_problems, const std::string& a_field)
+		std::uint32_t MenuBits(const std::vector<std::string>& a_menus, Problems& a_problems, const std::string& a_field)
 		{
 			std::uint32_t bits = 0;
-			for (const auto& name : a_entry.menus) {
+			for (const auto& name : a_menus) {
 				if (name == "main") {
 					bits |= MENUHELPER_MENU_MAIN;
 				} else if (name == "pause") {
@@ -353,9 +370,31 @@ namespace MenuHelper::JsonMenus
 				MenuHelper_EntryDesc desc{};
 				desc.structSize = sizeof(desc);
 				desc.label = json.label.c_str();
-				desc.menus = MenuBits(json, problems, field);
+				desc.menus = MenuBits(json.menus, problems, field);
 				desc.insertBefore = InsertBefore(json, problems, field).value_or(kDefaultInsertBefore);
 				entries.emplace_back(desc, json.menu.value_or(""));
+			}
+			std::vector<std::pair<MenuHelper_SettingsDesc, const JsonSettings*>> settings;
+			for (std::size_t i = 0; i < config.settings.size(); ++i) {
+				const auto& json = config.settings[i];
+				const auto  field = std::format("settings[{}]", i);
+				const auto  menu = config.menus.find(json.menu);
+				if (menu == config.menus.end() || menu->second.kind != "items") {
+					problems.Add(field + ".menu", std::format("\"{}\" is not an items menu defined in this file", json.menu));
+				}
+				const auto page = std::ranges::find(kSettingsPages, std::string_view{ json.page }, &std::pair<std::string_view, MenuHelper_SettingsPage>::first);
+				if (page == kSettingsPages.end()) {
+					problems.Add(field + ".page", "must be \"gameplay\", \"display\", \"audio\" or \"category\"");
+				}
+				const bool category = page != kSettingsPages.end() && page->second == MENUHELPER_SETTINGS_CATEGORY;
+				if (category != json.label.has_value()) {
+					problems.Add(field + ".label", "categories need a label, pages have none");
+				}
+				MenuHelper_SettingsDesc desc{};
+				desc.structSize = sizeof(desc);
+				desc.menus = MenuBits(json.menus, problems, field);
+				desc.page = page != kSettingsPages.end() ? page->second : MENUHELPER_SETTINGS_CATEGORY;
+				settings.emplace_back(desc, &json);
 			}
 			if (!problems.Ok()) {
 				REX::ERROR("{}: the file is skipped", display);
@@ -382,7 +421,14 @@ namespace MenuHelper::JsonMenus
 				desc.submenu = menu.empty() ? MENUHELPER_INVALID_ID : ids[menu];
 				registry.AddEntry(desc);
 			}
-			REX::INFO("loaded {}: {} menus, {} items, {} entries", display, menus.size(), items.size(), entries.size());
+			for (auto& [desc, json] : settings) {
+				desc.menu = ids[json->menu];
+				desc.label = json->label ? json->label->c_str() : nullptr;
+				if (registry.AddSettings(desc) == MENUHELPER_INVALID_ID) {
+					REX::ERROR("{}: menu {} could not be added to Settings", display, json->menu);
+				}
+			}
+			REX::INFO("loaded {}: {} menus, {} items, {} entries, {} Settings additions", display, menus.size(), items.size(), entries.size(), settings.size());
 		}
 
 		void CallPapyrus(const Item& a_item)
@@ -428,6 +474,7 @@ namespace MenuHelper::JsonMenus
 		}
 		if (loaded) {
 			Injector::RefreshOpenMenus();
+			Submenus::RequestSettingsRefresh();
 		}
 	}
 

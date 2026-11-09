@@ -27,6 +27,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - Plugins and Papyrus can read and write saved values and hear about setting changes and actions.
 - Plugins and JSON menus made for an older Menu Helper keep working with newer versions.
 - Papyrus scripts can read the installed API version with `GetAPIVersion`.
+- Mods can add their settings to the game's Gameplay, Display and Audio pages, or add their own Settings category.
 
 ### Fixed
 

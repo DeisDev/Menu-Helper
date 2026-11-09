@@ -4,7 +4,18 @@
 	"entries": [
 		{ "label": "JSON EXAMPLE", "menus": ["main", "pause"], "insertBefore": "quit", "menu": "settings" }
 	],
+	"settings": [
+		{ "page": "category", "label": "JSON EXAMPLE", "menu": "settings" },
+		{ "page": "gameplay", "menu": "gameplay" }
+	],
 	"menus": {
+		"gameplay": {
+			"kind": "items",
+			"items": [
+				{ "type": "header", "label": "JSON EXAMPLE" },
+				{ "type": "stepper", "label": "LOOT AMOUNT", "description": "A stepper on the vanilla GAMEPLAY page.", "saveKey": "iJsonLoot", "default": 1, "options": ["LESS", "NORMAL", "MORE"] }
+			]
+		},
 		"settings": {
 			"kind": "items",
 			"items": [

@@ -79,6 +79,8 @@ namespace
 		REX::INFO("options reset to defaults");
 	}
 
+	void OnPageReset(MenuHelper_MenuId a_menu, void*) { REX::INFO("menu {} reset by vanilla DEFAULTS", a_menu); }
+
 	void OnHotkey(MenuHelper_ItemId a_item, double a_value, void*)
 	{
 		const auto text = Format("HOTKEY {key} PRESSED", "key", g_api->GetKeyName(static_cast<std::uint32_t>(a_value)));
@@ -340,9 +342,80 @@ namespace
 		return menu;
 	}
 
+	void AddToSettings(MenuHelper_MenuId a_menu, std::int32_t a_page, const char* a_label = nullptr)
+	{
+		MenuHelper_SettingsDesc desc{};
+		desc.structSize = sizeof(desc);
+		desc.menus = MENUHELPER_MENU_ALL;
+		desc.page = a_page;
+		desc.menu = a_menu;
+		desc.label = a_label;
+		g_api->AddToSettings(&desc);
+	}
+
+	MenuHelper_MenuId CreateDisplayMenu()
+	{
+		const auto menu = CreateMenu(MENUHELPER_MENU_ITEMS, OnPageReset);
+		AddHeader(menu, "MENU HELPER EXAMPLE");
+
+		auto checkbox = ItemDesc(MENUHELPER_ITEM_CHECKBOX, "SHOW EXAMPLE HUD");
+		checkbox.description = "A checkbox on the vanilla DISPLAY page.";
+		checkbox.value = 1.0;
+		checkbox.saveKey = "bDisplayHud";
+		g_api->AddItem(menu, &checkbox);
+
+		auto slider = ItemDesc(MENUHELPER_ITEM_SLIDER, "EXAMPLE HUD SIZE");
+		slider.min = 50.0;
+		slider.max = 150.0;
+		slider.step = 10.0;
+		slider.value = 100.0;
+		slider.format = "{value} %";
+		slider.saveKey = "fDisplayHudSize";
+		g_api->AddItem(menu, &slider);
+
+		AddOptions(menu, "EXAMPLE HUD MODE", MENUHELPER_ITEM_DROPDOWN, kModes, static_cast<std::uint32_t>(std::size(kModes)), "iDisplayHudMode");
+
+		auto hotkey = ItemDesc(MENUHELPER_ITEM_HOTKEY, "EXAMPLE HUD KEY");
+		hotkey.flags = MENUHELPER_FLAG_HOTKEY_MODIFIERS;
+		hotkey.saveKey = "iDisplayHudKey";
+		hotkey.onHotkey = OnHotkey;
+		g_api->AddItem(menu, &hotkey);
+
+		auto color = ItemDesc(MENUHELPER_ITEM_COLOR, "EXAMPLE HUD COLOR");
+		color.value = 0xFF20C0FF;
+		color.saveKey = "uDisplayHudColor";
+		g_api->AddItem(menu, &color);
+
+		auto confirm = ItemDesc(MENUHELPER_ITEM_BUTTON, "ASK ME", OnConfirmTest);
+		confirm.description = "Shows a confirm over this page.";
+		g_api->AddItem(menu, &confirm);
+		return menu;
+	}
+
+	MenuHelper_MenuId CreateAudioMenu()
+	{
+		const auto menu = CreateMenu(MENUHELPER_MENU_ITEMS, OnPageReset);
+		auto       slider = ItemDesc(MENUHELPER_ITEM_SLIDER, "EXAMPLE CHIME");
+		slider.description = "A slider on the vanilla AUDIO page.";
+		slider.min = 0.0;
+		slider.max = 1.0;
+		slider.step = 0.05;
+		slider.value = 0.5;
+		slider.saveKey = "fAudioChime";
+		g_api->AddItem(menu, &slider);
+
+		auto checkbox = ItemDesc(MENUHELPER_ITEM_CHECKBOX, "EXAMPLE CHIME ON SAVE");
+		checkbox.saveKey = "bAudioChimeOnSave";
+		g_api->AddItem(menu, &checkbox);
+		return menu;
+	}
+
 	void Register()
 	{
 		const auto options = CreateOptionsMenu();
+		AddToSettings(options, MENUHELPER_SETTINGS_CATEGORY, "MENU HELPER");
+		AddToSettings(CreateDisplayMenu(), MENUHELPER_SETTINGS_DISPLAY);
+		AddToSettings(CreateAudioMenu(), MENUHELPER_SETTINGS_AUDIO);
 		const auto root = CreateMenu();
 
 		auto openOptions = ItemDesc(MENUHELPER_ITEM_BUTTON, "OPTIONS");

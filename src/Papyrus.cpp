@@ -20,10 +20,11 @@ namespace MenuHelper::Papyrus
 		constexpr auto kSettingChangeEvent = "MenuHelper_OnSettingChange"sv;
 		constexpr auto kActionEvent = "MenuHelper_OnAction"sv;
 
-		std::mutex                       g_lock;
-		std::vector<MenuHelper_EntryId>  g_entries;
-		std::vector<MenuHelper_MenuId>   g_menus;
-		std::vector<MenuHelper_ChangeId> g_changes;
+		std::mutex                         g_lock;
+		std::vector<MenuHelper_EntryId>    g_entries;
+		std::vector<MenuHelper_MenuId>     g_menus;
+		std::vector<MenuHelper_ChangeId>   g_changes;
+		std::vector<MenuHelper_SettingsId> g_settings;
 
 		const MenuHelper_API& Api()
 		{
@@ -282,6 +283,25 @@ namespace MenuHelper::Papyrus
 
 		bool RemoveVanillaChange(std::monostate, std::int32_t a_change) { return Api().RemoveVanillaChange(ToId(a_change)) != 0; }
 
+		std::int32_t AddToSettings(std::monostate, std::int32_t a_menu, std::int32_t a_page, std::string_view a_label)
+		{
+			const std::string       label{ a_label };
+			MenuHelper_SettingsDesc desc{};
+			desc.structSize = sizeof(desc);
+			desc.menus = MENUHELPER_MENU_PAUSE;
+			desc.page = a_page;
+			desc.menu = ToId(a_menu);
+			desc.label = label.c_str();
+			const auto id = Api().AddToSettings(&desc);
+			if (id != MENUHELPER_INVALID_ID) {
+				const std::scoped_lock l{ g_lock };
+				g_settings.push_back(id);
+			}
+			return ToInt(id);
+		}
+
+		bool RemoveFromSettings(std::monostate, std::int32_t a_settings) { return Api().RemoveFromSettings(ToId(a_settings)) != 0; }
+
 		std::string Translate(std::monostate, std::string_view a_modName, std::string_view a_text)
 		{
 			return std::string{ Translations::IsValidModName(a_modName) ? Translations::Lookup(a_modName, a_text) : a_text };
@@ -406,6 +426,8 @@ namespace MenuHelper::Papyrus
 		a_vm->BindNativeMethod(kScript, "CloseMenu"sv, CloseMenu, true);
 		a_vm->BindNativeMethod(kScript, "ChangeVanillaEntry"sv, ChangeVanillaEntry, true);
 		a_vm->BindNativeMethod(kScript, "RemoveVanillaChange"sv, RemoveVanillaChange, true);
+		a_vm->BindNativeMethod(kScript, "AddToSettings"sv, AddToSettings, true);
+		a_vm->BindNativeMethod(kScript, "RemoveFromSettings"sv, RemoveFromSettings, true);
 		a_vm->BindNativeMethod(kScript, "Translate"sv, Translate, true);
 		a_vm->BindNativeMethod(kScript, "FillPlaceholder"sv, FillPlaceholder, true);
 		a_vm->BindNativeMethod(kScript, "GetKeyName"sv, GetKeyName, true);
@@ -425,14 +447,16 @@ namespace MenuHelper::Papyrus
 
 	void ClearRegistrations()
 	{
-		std::vector<MenuHelper_EntryId>  entries;
-		std::vector<MenuHelper_MenuId>   menus;
-		std::vector<MenuHelper_ChangeId> changes;
+		std::vector<MenuHelper_EntryId>    entries;
+		std::vector<MenuHelper_MenuId>     menus;
+		std::vector<MenuHelper_ChangeId>   changes;
+		std::vector<MenuHelper_SettingsId> settings;
 		{
 			const std::scoped_lock l{ g_lock };
 			entries = std::exchange(g_entries, {});
 			menus = std::exchange(g_menus, {});
 			changes = std::exchange(g_changes, {});
+			settings = std::exchange(g_settings, {});
 		}
 		for (const auto entry : entries) {
 			Api().RemoveEntry(entry);
@@ -442,6 +466,9 @@ namespace MenuHelper::Papyrus
 		}
 		for (const auto change : changes) {
 			Api().RemoveVanillaChange(change);
+		}
+		for (const auto addition : settings) {
+			Api().RemoveFromSettings(addition);
 		}
 	}
 

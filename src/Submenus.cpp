@@ -65,7 +65,12 @@ namespace MenuHelper::Submenus
 			kSetShaderTargetColor,
 			kInjectMainEntries,
 			kPrepareImage,
-			kLog
+			kLog,
+			kGetSettingsCategories,
+			kGetSettingsItems,
+			kCategoryPress,
+			kSettingsReset,
+			kSettingsPageClosed
 		};
 
 		constexpr std::array kCodeObjFunctions{
@@ -85,6 +90,11 @@ namespace MenuHelper::Submenus
 			std::pair{ "InjectMainEntries", Function::kInjectMainEntries },
 			std::pair{ "PrepareImage", Function::kPrepareImage },
 			std::pair{ "Log", Function::kLog },
+			std::pair{ "GetSettingsCategories", Function::kGetSettingsCategories },
+			std::pair{ "GetSettingsItems", Function::kGetSettingsItems },
+			std::pair{ "OnCategoryPress", Function::kCategoryPress },
+			std::pair{ "OnSettingsReset", Function::kSettingsReset },
+			std::pair{ "OnSettingsPageClosed", Function::kSettingsPageClosed },
 		};
 
 		// CommonLibF4's ProcessEvent passes the whole object to the game function, which expects its event sink
@@ -143,6 +153,8 @@ namespace MenuHelper::Submenus
 			std::int32_t      selection;
 		};
 
+		constexpr std::int32_t kNoSettingsPage = -1;
+
 		struct Host
 		{
 			bool                           ready{ false };
@@ -151,6 +163,9 @@ namespace MenuHelper::Submenus
 			const Scaleform::GFx::Movie*   targetMovie{ nullptr };
 			std::vector<ShaderTarget>      targets;
 			std::uint32_t                  nextTarget{ 1 };
+			// The vanilla Settings page the template last filled, and the menus shown on it.
+			std::int32_t                   settingsPage{ kNoSettingsPage };
+			std::vector<MenuHelper_MenuId> settingsMenus;
 		};
 
 		std::mutex           g_lock;
@@ -320,7 +335,8 @@ namespace MenuHelper::Submenus
 			{
 				const std::scoped_lock l{ g_lock };
 				auto& host = HostFor(a_hostBit);
-				open = std::move(host.open);
+				open = std::move(host.settingsMenus);
+				open.insert(open.end(), host.open.begin(), host.open.end());
 				targets = std::move(host.targets);
 				movie = host.targetMovie;
 				host = Host{};
@@ -453,11 +469,9 @@ namespace MenuHelper::Submenus
 			}
 		}
 
-		Value BuildItems(Scaleform::GFx::Movie& a_movie, const Menu& a_menu)
+		void AppendItems(Scaleform::GFx::Movie& a_movie, const Menu& a_menu, Value& a_items)
 		{
 			const std::string separator{ Translations::Lookup(kModName, kDecimalSeparatorText) };
-			Value             items;
-			a_movie.CreateArray(&items);
 			for (const auto& item : a_menu.items) {
 				if (!item.Visible()) {
 					continue;
@@ -468,14 +482,19 @@ namespace MenuHelper::Submenus
 				const bool        slider = item.type == MENUHELPER_ITEM_SLIDER;
 				const bool        directValue = item.type == MENUHELPER_ITEM_CHECKBOX || item.type == MENUHELPER_ITEM_STEPPER;
 
+				// Sliders show 0 to 1. Rows without a live control show their value as their only option.
+				const auto shown = [&](double a_value) { return slider ? (a_value - item.min) / range : directValue ? a_value : 0.0; };
+
 				Value obj;
 				a_movie.CreateObject(&obj);
+				obj.SetMember("menuId", Value(a_menu.id));
 				obj.SetMember("itemId", Value(item.id));
 				obj.SetMember("itemType", Value(item.type));
 				obj.SetMember("text", Value(label.c_str()));
 				obj.SetMember("description", Value(description.c_str()));
 				obj.SetMember("disabled", Value(!item.enabled));
-				obj.SetMember("value", Value(slider ? (item.value - item.min) / range : directValue ? item.value : 0.0));
+				obj.SetMember("value", Value(shown(item.value)));
+				obj.SetMember("defaultValue", Value(shown(item.defaultValue)));
 				obj.SetMember("step", Value(slider ? item.step / range : 0.0));
 				if (const auto texts = OptionTexts(item); !texts.empty()) {
 					Value options;
@@ -502,8 +521,15 @@ namespace MenuHelper::Submenus
 					obj.SetMember("format", Value(format.c_str()));
 					obj.SetMember("decimalSeparator", Value(separator.c_str()));
 				}
-				items.PushBack(obj);
+				a_items.PushBack(obj);
 			}
+		}
+
+		Value BuildItems(Scaleform::GFx::Movie& a_movie, const Menu& a_menu)
+		{
+			Value items;
+			a_movie.CreateArray(&items);
+			AppendItems(a_movie, a_menu, items);
 			return items;
 		}
 
@@ -823,6 +849,103 @@ namespace MenuHelper::Submenus
 			}
 		}
 
+		void GetSettingsCategories(std::uint32_t a_hostBit, Value& a_result)
+		{
+			const auto host = GetHostMenu(a_hostBit);
+			if (!host) {
+				return;
+			}
+			host->uiMovie->CreateArray(&a_result);
+			for (const auto& settings : Registry::Get().Settings(a_hostBit, MENUHELPER_SETTINGS_CATEGORY)) {
+				if (!Registry::Get().FindMenu(settings.menu)) {
+					continue;
+				}
+				const auto label = GFx::EscapeHtml(Translations::Lookup(settings.modName, settings.label));
+				Value      category;
+				host->uiMovie->CreateObject(&category);
+				category.SetMember("text", Value(label.c_str()));
+				category.SetMember("menuId", Value(settings.menu));
+				a_result.PushBack(category);
+			}
+		}
+
+		void CloseSettingsPage(std::uint32_t a_hostBit)
+		{
+			std::vector<MenuHelper_MenuId> closed;
+			{
+				const std::scoped_lock l{ g_lock };
+				auto& state = HostFor(a_hostBit);
+				closed = std::exchange(state.settingsMenus, {});
+				state.settingsPage = kNoSettingsPage;
+			}
+			std::ranges::for_each(closed, NotifyClosed);
+			if (!closed.empty()) {
+				SavedValues::Flush();
+			}
+		}
+
+		// Called by the template when vanilla builds the page, and again when MenuHelper refreshes it.
+		// Menus not yet on the page get onOpen first.
+		void GetSettingsItems(std::uint32_t a_hostBit, std::int32_t a_page, Value& a_result)
+		{
+			const auto host = GetHostMenu(a_hostBit);
+			if (!host) {
+				return;
+			}
+			std::vector<MenuHelper_MenuId> shown;
+			{
+				const std::scoped_lock l{ g_lock };
+				const auto&            state = HostFor(a_hostBit);
+				if (state.settingsPage == a_page) {
+					shown = state.settingsMenus;
+				}
+			}
+			if (shown.empty()) {
+				CloseSettingsPage(a_hostBit);
+			}
+			host->uiMovie->CreateArray(&a_result);
+			for (const auto& settings : Registry::Get().Settings(a_hostBit, a_page)) {
+				auto menu = Registry::Get().FindMenu(settings.menu);
+				if (menu && !std::ranges::contains(shown, menu->id)) {
+					shown.push_back(menu->id);
+					if (menu->onOpen) {
+						menu->onOpen(menu->id, menu->user);
+						menu = Registry::Get().FindMenu(settings.menu);
+					}
+				}
+				if (menu) {
+					AppendItems(*host->uiMovie, *menu, a_result);
+				}
+			}
+			const std::scoped_lock l{ g_lock };
+			auto&                  state = HostFor(a_hostBit);
+			state.settingsPage = a_page;
+			state.settingsMenus = std::move(shown);
+		}
+
+		// Vanilla DEFAULTS on a Settings page already asked the player.
+		void OnSettingsReset(std::uint32_t a_hostBit)
+		{
+			std::vector<MenuHelper_MenuId> menus;
+			{
+				const std::scoped_lock l{ g_lock };
+				menus = HostFor(a_hostBit).settingsMenus;
+			}
+			for (const auto id : menus) {
+				const auto menu = Registry::Get().FindMenu(id);
+				if (menu && menu->HasDefaults()) {
+					ResetMenu(id);
+				}
+			}
+		}
+
+		void RefreshSettingsNow(std::uint32_t a_hostBit)
+		{
+			if (const auto host = GetHostMenu(a_hostBit)) {
+				InvokeUI(*host, "RefreshSettings");
+			}
+		}
+
 		void OnReady(std::uint32_t a_hostBit)
 		{
 			REX::INFO("submenu template ready in {}", HostName(a_hostBit));
@@ -976,6 +1099,27 @@ namespace MenuHelper::Submenus
 					case Function::kLog:
 						REX::WARN("{}: {}", HostName(hostBit), ArgString(a_params, 0));
 						break;
+					case Function::kGetSettingsCategories:
+						if (a_params.retVal) {
+							GetSettingsCategories(hostBit, *a_params.retVal);
+						}
+						break;
+					case Function::kGetSettingsItems:
+						if (a_params.retVal && first) {
+							GetSettingsItems(hostBit, static_cast<std::int32_t>(*first), *a_params.retVal);
+						}
+						break;
+					case Function::kCategoryPress:
+						if (first && Registry::Get().FindMenu(*first)) {
+							QueueOpen(hostBit, *first);
+						}
+						break;
+					case Function::kSettingsReset:
+						OnSettingsReset(hostBit);
+						break;
+					case Function::kSettingsPageClosed:
+						CloseSettingsPage(hostBit);
+						break;
 				}
 			}
 		};
@@ -1117,6 +1261,18 @@ namespace MenuHelper::Submenus
 		F4SE::GetTaskInterface()->AddUITask([=]() {
 			for (const auto bit : kHostBits) {
 				RefreshNow(bit, a_menu);
+				if (Registry::Get().IsOnSettingsPage(bit, a_menu)) {
+					RefreshSettingsNow(bit);
+				}
+			}
+		});
+	}
+
+	void RequestSettingsRefresh()
+	{
+		F4SE::GetTaskInterface()->AddUITask([]() {
+			for (const auto bit : kHostBits) {
+				RefreshSettingsNow(bit);
 			}
 		});
 	}
@@ -1126,7 +1282,7 @@ namespace MenuHelper::Submenus
 		const auto hostBit = ActiveHost();
 		{
 			const std::scoped_lock l{ g_lock };
-			if (hostBit == 0 || HostFor(hostBit).open.empty()) {
+			if (hostBit == 0 || (HostFor(hostBit).open.empty() && HostFor(hostBit).settingsMenus.empty())) {
 				return false;
 			}
 			g_confirms.emplace(a_id, std::move(a_done));

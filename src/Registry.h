@@ -89,6 +89,16 @@ namespace MenuHelper
 		std::int32_t        move{ 0 };
 	};
 
+	struct SettingsAttachment
+	{
+		MenuHelper_SettingsId id{ MENUHELPER_INVALID_ID };
+		std::uint32_t         menus{ 0 };
+		std::int32_t          page{ MENUHELPER_SETTINGS_CATEGORY };
+		MenuHelper_MenuId     menu{ MENUHELPER_INVALID_ID };
+		std::string           modName;
+		std::string           label;
+	};
+
 	class Registry
 	{
 	public:
@@ -128,6 +138,12 @@ namespace MenuHelper
 		bool                       RemoveVanillaChange(MenuHelper_ChangeId a_id);
 		std::vector<VanillaChange> VanillaChanges(std::uint32_t a_menu) const;
 
+		MenuHelper_SettingsId           AddSettings(const MenuHelper_SettingsDesc& a_desc);
+		bool                            RemoveSettings(MenuHelper_SettingsId a_id);
+		// In the order they were added. a_page MENUHELPER_SETTINGS_CATEGORY lists the categories.
+		std::vector<SettingsAttachment> Settings(std::uint32_t a_menu, std::int32_t a_page) const;
+		bool                            IsOnSettingsPage(std::uint32_t a_menu, MenuHelper_MenuId a_id) const;
+
 	private:
 		Entry* FindEntryUnlocked(MenuHelper_EntryId a_id);
 		Item*  FindItemUnlocked(MenuHelper_ItemId a_id);
@@ -136,9 +152,10 @@ namespace MenuHelper
 		MenuHelper_MenuId UpdateItem(MenuHelper_ItemId a_id, F&& a_update);
 
 		mutable std::mutex         _lock;
-		std::vector<Entry>         _entries;
-		std::vector<Menu>          _menus;
-		std::vector<VanillaChange> _changes;
-		std::uint32_t              _nextId{ 1 };
+		std::vector<Entry>              _entries;
+		std::vector<Menu>               _menus;
+		std::vector<VanillaChange>      _changes;
+		std::vector<SettingsAttachment> _settings;
+		std::uint32_t                   _nextId{ 1 };
 	};
 }

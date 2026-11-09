@@ -51,6 +51,17 @@ The folder name is the mod name. Menu Helper reads these files once when the gam
 | `insertBefore` | Vanilla entry name in lower case (`quit`, `settings`, `help`, `load`, ...) or its number. Default: `quit`. |
 | `menu` | Menu to open. |
 
+## Settings
+
+Shows a menu in the game's Settings. See [Vanilla Settings](https://github.com/DeisDev/Menu-Helper/wiki/Vanilla-Settings).
+
+| Field | Use |
+| --- | --- |
+| `page` | Required. `"gameplay"`, `"display"` or `"audio"` adds the items to that page. `"category"` adds a new category. |
+| `menu` | Required. An items menu. |
+| `label` | Required for categories. |
+| `menus` | `"main"`, `"pause"` or both. Default: both. |
+
 ## Menus
 
 | Field | Use |

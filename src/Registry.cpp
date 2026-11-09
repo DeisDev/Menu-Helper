@@ -281,6 +281,7 @@ namespace MenuHelper
 	bool Registry::DestroyMenu(MenuHelper_MenuId a_id)
 	{
 		const std::scoped_lock l{ _lock };
+		std::erase_if(_settings, [&](const SettingsAttachment& a_settings) { return a_settings.menu == a_id; });
 		return std::erase_if(_menus, [&](const Menu& a_menu) { return a_menu.id == a_id; }) > 0;
 	}
 
@@ -466,6 +467,61 @@ namespace MenuHelper
 		std::vector<VanillaChange> result;
 		std::ranges::copy_if(_changes, std::back_inserter(result), [&](const VanillaChange& a_change) { return (a_change.menus & a_menu) != 0; });
 		return result;
+	}
+
+	MenuHelper_SettingsId Registry::AddSettings(const MenuHelper_SettingsDesc& a_desc)
+	{
+		const bool page = a_desc.page == MENUHELPER_SETTINGS_GAMEPLAY || a_desc.page == MENUHELPER_SETTINGS_DISPLAY || a_desc.page == MENUHELPER_SETTINGS_AUDIO;
+		if ((a_desc.menus & MENUHELPER_MENU_ALL) == 0 || (!page && a_desc.page != MENUHELPER_SETTINGS_CATEGORY)) {
+			REX::WARN("rejected Settings addition of menu {}: menus or page is invalid", a_desc.menu);
+			return MENUHELPER_INVALID_ID;
+		}
+		if (!page && !a_desc.label) {
+			REX::WARN("rejected Settings category of menu {}: it has no label", a_desc.menu);
+			return MENUHELPER_INVALID_ID;
+		}
+		const std::scoped_lock l{ _lock };
+		const auto             menu = std::ranges::find(_menus, a_desc.menu, &Menu::id);
+		if (menu == _menus.end() || menu->internal || menu->kind != MENUHELPER_MENU_ITEMS) {
+			REX::WARN("rejected Settings addition of menu {}: it is not an items menu", a_desc.menu);
+			return MENUHELPER_INVALID_ID;
+		}
+		SettingsAttachment settings;
+		settings.id = _nextId++;
+		settings.menus = a_desc.menus & MENUHELPER_MENU_ALL;
+		settings.page = a_desc.page;
+		settings.menu = a_desc.menu;
+		settings.modName = menu->modName;
+		if (!page) {
+			settings.label = a_desc.label;
+			Translations::AddToTemplate(settings.modName, settings.label);
+		}
+		_settings.push_back(std::move(settings));
+		return _settings.back().id;
+	}
+
+	bool Registry::RemoveSettings(MenuHelper_SettingsId a_id)
+	{
+		const std::scoped_lock l{ _lock };
+		return std::erase_if(_settings, [&](const SettingsAttachment& a_settings) { return a_settings.id == a_id; }) > 0;
+	}
+
+	std::vector<SettingsAttachment> Registry::Settings(std::uint32_t a_menu, std::int32_t a_page) const
+	{
+		const std::scoped_lock          l{ _lock };
+		std::vector<SettingsAttachment> result;
+		std::ranges::copy_if(_settings, std::back_inserter(result), [&](const SettingsAttachment& a_settings) {
+			return (a_settings.menus & a_menu) != 0 && a_settings.page == a_page;
+		});
+		return result;
+	}
+
+	bool Registry::IsOnSettingsPage(std::uint32_t a_menu, MenuHelper_MenuId a_id) const
+	{
+		const std::scoped_lock l{ _lock };
+		return std::ranges::any_of(_settings, [&](const SettingsAttachment& a_settings) {
+			return (a_settings.menus & a_menu) != 0 && a_settings.menu == a_id && a_settings.page != MENUHELPER_SETTINGS_CATEGORY;
+		});
 	}
 
 	Entry* Registry::FindEntryUnlocked(MenuHelper_EntryId a_id)

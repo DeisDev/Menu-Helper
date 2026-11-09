@@ -29,6 +29,8 @@ namespace
 	constexpr std::size_t kMinSize<MenuHelper_MessageBoxDesc> = offsetof(MenuHelper_MessageBoxDesc, user) + sizeof(MenuHelper_MessageBoxDesc::user);
 	template <>
 	constexpr std::size_t kMinSize<MenuHelper_ConfirmDesc> = offsetof(MenuHelper_ConfirmDesc, user) + sizeof(MenuHelper_ConfirmDesc::user);
+	template <>
+	constexpr std::size_t kMinSize<MenuHelper_SettingsDesc> = offsetof(MenuHelper_SettingsDesc, label) + sizeof(MenuHelper_SettingsDesc::label);
 
 	template <class T>
 	std::optional<T> ReadDesc(const T* a_desc)
@@ -95,7 +97,11 @@ namespace
 
 	int DestroyMenu(MenuHelper_MenuId a_menu)
 	{
-		return RefreshMenuIf(Registry::Get().DestroyMenu(a_menu) ? a_menu : MENUHELPER_INVALID_ID);
+		if (!Registry::Get().DestroyMenu(a_menu)) {
+			return false;
+		}
+		MenuHelper::Submenus::RequestSettingsRefresh();
+		return RefreshMenuIf(a_menu);
 	}
 
 	MenuHelper_ItemId AddItem(MenuHelper_MenuId a_menu, const MenuHelper_ItemDesc* a_desc)
@@ -250,6 +256,25 @@ namespace
 		return a_callback && IsModName(a_modName) && MenuHelper::JsonMenus::RegisterActionListener(a_modName, a_callback, a_user);
 	}
 
+	MenuHelper_SettingsId AddToSettings(const MenuHelper_SettingsDesc* a_desc)
+	{
+		const auto desc = ReadDesc(a_desc);
+		const auto id = desc ? Registry::Get().AddSettings(*desc) : MENUHELPER_INVALID_ID;
+		if (id != MENUHELPER_INVALID_ID) {
+			MenuHelper::Submenus::RequestSettingsRefresh();
+		}
+		return id;
+	}
+
+	int RemoveFromSettings(MenuHelper_SettingsId a_settings)
+	{
+		if (!Registry::Get().RemoveSettings(a_settings)) {
+			return false;
+		}
+		MenuHelper::Submenus::RequestSettingsRefresh();
+		return true;
+	}
+
 	constexpr MenuHelper_API g_api{
 		.version = MENUHELPER_API_VERSION,
 		.AddEntry = AddEntry,
@@ -279,6 +304,8 @@ namespace
 		.SetSavedValue = SetSavedValue,
 		.RegisterSettingListener = RegisterSettingListener,
 		.RegisterActionListener = RegisterActionListener,
+		.AddToSettings = AddToSettings,
+		.RemoveFromSettings = RemoveFromSettings,
 	};
 }
 

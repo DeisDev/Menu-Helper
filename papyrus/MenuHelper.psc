@@ -2,7 +2,7 @@ Scriptname MenuHelper Native Hidden
 {Adds entries and submenus to the pause menu, and shows dialogs. Requires MenuHelper.dll.}
 
 ; Papyrus only runs in a loaded game, so Papyrus entries and changes apply to the pause menu only.
-; Entries, menus and vanilla changes created here are removed when a game is loaded or started.
+; Entries, menus, vanilla changes and Settings additions created here are removed when a game is loaded or started.
 ; Register again from OnInit and after every game load (for example from OnPlayerLoadGame).
 ;
 ; asModName names your mod. Text is looked up in
@@ -85,6 +85,12 @@ bool Function CloseMenu(int aiMenu) global native
 ; Hides a vanilla pause menu entry (aiEntry as in AddEntry) or moves it by aiMove rows; positive moves down.
 int Function ChangeVanillaEntry(int aiEntry, bool abHidden, int aiMove = 0) global native
 bool Function RemoveVanillaChange(int aiChange) global native
+
+; Shows a menu (not a pages menu) in the pause menu's Settings. aiPage 0 = GAMEPLAY, 2 = DISPLAY, 3 = AUDIO adds
+; its items at the end of that page; -1 adds a category named asLabel after AUDIO that opens the menu.
+; The menu gets OnMenuOpen and OnMenuClose with the page, and vanilla DEFAULTS there resets it.
+int Function AddToSettings(int aiMenu, int aiPage, string asLabel = "") global native
+bool Function RemoveFromSettings(int aiSettings) global native
 
 ; A vanilla message box with 1 to 4 buttons. asButtons must not be None. Sends OnMessageBoxButton.
 int Function ShowMessageBox(string asModName, string asBody, string[] asButtons) global native

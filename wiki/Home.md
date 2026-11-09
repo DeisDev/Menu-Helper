@@ -1,6 +1,6 @@
 # Menu Helper
 
-Menu Helper lets mods add entries, settings pages, text pages and dialogs to the Fallout 4 main menu and pause menu. It uses the game's own panels and replaces no vanilla files.
+Menu Helper lets mods add entries, settings pages, text pages and dialogs to the Fallout 4 main menu and pause menu, and add their settings to the game's own Settings. It uses the game's own panels and replaces no vanilla files.
 
 Mods can use it from:
 
@@ -14,6 +14,7 @@ Requires Fallout 4 1.11.240 (Steam), F4SE 0.7.9 or later, and Address Library fo
 
 - [Install](https://github.com/DeisDev/Menu-Helper/wiki/Install)
 - [Plugin API](https://github.com/DeisDev/Menu-Helper/wiki/Plugin-API)
+- [Vanilla Settings](https://github.com/DeisDev/Menu-Helper/wiki/Vanilla-Settings)
 - [Hotkeys](https://github.com/DeisDev/Menu-Helper/wiki/Hotkeys)
 - [Dialogs](https://github.com/DeisDev/Menu-Helper/wiki/Dialogs)
 - [Text Pages](https://github.com/DeisDev/Menu-Helper/wiki/Text-Pages)

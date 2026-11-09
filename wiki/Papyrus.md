@@ -3,7 +3,7 @@
 `MenuHelper.psc` has the same features as the plugin API. The full list of functions and events is at the top of the file.
 
 - Papyrus runs only in a loaded game, so Papyrus entries and vanilla changes are in the pause menu only.
-- Entries, menus and vanilla changes a script creates are removed when a game is loaded or started. Register from `OnInit` and again after every load.
+- Entries, menus, vanilla changes and Settings additions a script creates are removed when a game is loaded or started. Register from `OnInit` and again after every load.
 - Events go to every registered script. Compare the ID first.
 - Do not pass `None` as an array. It crashes the game.
 - `F4SE.GetPluginVersion("MenuHelper")` returns -1 when Menu Helper is not installed. `MenuHelper.GetAPIVersion()` returns its API version; functions added later say which version they need.

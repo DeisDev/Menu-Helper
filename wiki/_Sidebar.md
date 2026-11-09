@@ -1,6 +1,7 @@
 - [Home](https://github.com/DeisDev/Menu-Helper/wiki)
 - [Install](https://github.com/DeisDev/Menu-Helper/wiki/Install)
 - [Plugin API](https://github.com/DeisDev/Menu-Helper/wiki/Plugin-API)
+- [Vanilla Settings](https://github.com/DeisDev/Menu-Helper/wiki/Vanilla-Settings)
 - [Hotkeys](https://github.com/DeisDev/Menu-Helper/wiki/Hotkeys)
 - [Dialogs](https://github.com/DeisDev/Menu-Helper/wiki/Dialogs)
 - [Text Pages](https://github.com/DeisDev/Menu-Helper/wiki/Text-Pages)
