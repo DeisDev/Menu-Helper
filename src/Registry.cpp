@@ -370,6 +370,11 @@ namespace MenuHelper
 		});
 	}
 
+	MenuHelper_MenuId Registry::SetItemFlags(MenuHelper_ItemId a_id, std::uint32_t a_flags, bool a_on)
+	{
+		return UpdateItem(a_id, [&](Item& a_item) { a_item.flags = a_on ? a_item.flags | a_flags : a_item.flags & ~a_flags; });
+	}
+
 	MenuHelper_MenuId Registry::SetItemValue(MenuHelper_ItemId a_id, double a_value, bool a_save)
 	{
 		std::optional<Item> saved;

@@ -125,6 +125,7 @@ namespace MenuHelper
 		MenuHelper_MenuId   SetItemDescription(MenuHelper_ItemId a_id, std::string_view a_description);
 		MenuHelper_MenuId   SetItemEnabled(MenuHelper_ItemId a_id, bool a_enabled);
 		MenuHelper_MenuId   SetItemVisible(MenuHelper_ItemId a_id, bool a_visible);
+		MenuHelper_MenuId   SetItemFlags(MenuHelper_ItemId a_id, std::uint32_t a_flags, bool a_on);
 		// Saves the value when the item has a save key, unless a_save is false.
 		MenuHelper_MenuId   SetItemValue(MenuHelper_ItemId a_id, double a_value, bool a_save = true);
 		std::optional<Item> FindItem(MenuHelper_ItemId a_id) const;

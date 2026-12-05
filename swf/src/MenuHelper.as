@@ -1,6 +1,8 @@
 package
 {
+	import flash.display.CapsStyle;
 	import flash.display.DisplayObject;
+	import flash.display.LineScaleMode;
 	import flash.display.Loader;
 	import flash.display.MovieClip;
 	import flash.display.Shape;
@@ -88,6 +90,11 @@ package
 		private static const VALUE_FIELD_NAME:String = "MenuHelperValue_tf";
 		private static const VALUE_FIELD_WIDTH:Number = 70;
 		private static const VALUE_FIELD_GAP:Number = 6;
+		// Header rule, drawn like vanilla's panel brackets in MainMenu.as: 2 px white lines tinted by the HUD color, 4.5 px end tick.
+		private static const HEADER_LINE_NAME:String = "MenuHelperHeaderLine";
+		private static const HEADER_LINE_GAP:Number = 12;
+		private static const HEADER_LINE_THICKNESS:Number = 2;
+		private static const HEADER_LINE_TICK:Number = 4.5;
 		private static const SWATCH_SIZE:Number = 96;
 		private static const INPUT_RESUME_FRAMES:int = 2;
 		private static const ROW_HEIGHT_SLACK:Number = 1;
@@ -887,6 +894,7 @@ package
 				entry.decimals = item.decimals;
 				entry.format = item.format;
 				entry.decimalSeparator = item.decimalSeparator;
+				entry.hideValue = item.hideValue;
 			}
 		}
 
@@ -1000,12 +1008,13 @@ package
 				// Vanilla rows on a Settings page reuse row clips that showed MenuHelper rows.
 				var vanilla:Boolean = entry.itemId == undefined;
 				clip.alpha = entry.disabled && !vanilla ? DISABLED_ALPHA : 1;
+				var control:MovieClip = this.FindControl(clip);
+				this.UpdateHeaderLine(clip, control, entry);
 				if (vanilla)
 				{
 					this.UpdateValueField(clip, null, entry);
 					continue;
 				}
-				var control:MovieClip = this.FindControl(clip);
 				if (control == null)
 				{
 					continue;
@@ -1040,7 +1049,7 @@ package
 			{
 				this.labelWidth = label.width;
 			}
-			if (entry.itemType != TYPE_SLIDER)
+			if (entry.itemType != TYPE_SLIDER || entry.hideValue)
 			{
 				if (field != null)
 				{
@@ -1076,6 +1085,39 @@ package
 			field.visible = true;
 			field.text = this.FormatValue(entry, control.value);
 			field.textColor = clip.selected ? SELECTED_TEXT_COLOR : TEXT_COLOR;
+		}
+
+		// Headers continue as a rule from the end of their label to the right edge of the row's control.
+		private function UpdateHeaderLine(clip:MovieClip, control:MovieClip, entry:Object):void
+		{
+			var line:Shape = clip.getChildByName(HEADER_LINE_NAME) as Shape;
+			if (entry.itemId == undefined || entry.itemType != TYPE_HEADER || control == null)
+			{
+				if (line != null)
+				{
+					line.visible = false;
+				}
+				return;
+			}
+			if (line == null)
+			{
+				line = new Shape();
+				line.name = HEADER_LINE_NAME;
+				clip.addChild(line);
+			}
+			var label:TextField = clip.textField;
+			var left:Number = label.x + label.textWidth + HEADER_LINE_GAP;
+			var right:Number = control.getBounds(clip).right;
+			var y:Number = Math.round(label.y + label.height / 2);
+			line.graphics.clear();
+			if (right > left)
+			{
+				line.graphics.lineStyle(HEADER_LINE_THICKNESS, TEXT_COLOR, 1, true, LineScaleMode.NONE, CapsStyle.SQUARE);
+				line.graphics.moveTo(left, y);
+				line.graphics.lineTo(right, y);
+				line.graphics.lineTo(right, y + HEADER_LINE_TICK);
+			}
+			line.visible = true;
 		}
 
 		private function FormatValue(entry:Object, normalized:Number):String

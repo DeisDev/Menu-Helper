@@ -33,6 +33,7 @@ namespace MenuHelper::JsonMenus
 			bool                                                   gamepad{ false };
 			bool                                                   alpha{ false };
 			bool                                                   restart{ false };
+			bool                                                   hideValue{ false };
 			std::optional<std::string>                             action;
 			std::optional<std::string>                             papyrus;
 			std::optional<std::string>                             menu;
@@ -47,7 +48,7 @@ namespace MenuHelper::JsonMenus
 					"type", &T::type, "label", &T::label, "description", &T::description, "text", &T::text,
 					"saveKey", &T::saveKey, "default", &T::defaultValue, "min", &T::min, "max", &T::max, "step", &T::step,
 					"format", &T::format, "decimals", &T::decimals, "options", &T::options, "modifiers", &T::modifiers,
-					"mouse", &T::mouse, "gamepad", &T::gamepad, "alpha", &T::alpha, "restart", &T::restart, "action", &T::action,
+					"mouse", &T::mouse, "gamepad", &T::gamepad, "alpha", &T::alpha, "restart", &T::restart, "hideValue", &T::hideValue, "action", &T::action,
 					"papyrus", &T::papyrus, "menu", &T::menu, "image", &T::image, "imageWidth", &T::imageWidth,
 					"imageHeight", &T::imageHeight);
 			};
@@ -254,7 +255,7 @@ namespace MenuHelper::JsonMenus
 			desc.description = text ? text->c_str() : nullptr;
 			desc.flags = (a_json.modifiers ? MENUHELPER_FLAG_HOTKEY_MODIFIERS : 0) | (a_json.mouse ? MENUHELPER_FLAG_HOTKEY_MOUSE : 0) |
 			             (a_json.gamepad ? MENUHELPER_FLAG_HOTKEY_GAMEPAD : 0) | (a_json.alpha ? MENUHELPER_FLAG_HASALPHA : 0) |
-			             (a_json.restart ? MENUHELPER_FLAG_RESTART : 0);
+			             (a_json.restart ? MENUHELPER_FLAG_RESTART : 0) | (a_json.hideValue ? MENUHELPER_FLAG_HIDE_VALUE : 0);
 			desc.value = *value;
 			desc.min = a_json.min.value_or(0.0);
 			desc.max = a_json.max.value_or(0.0);

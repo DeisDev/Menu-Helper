@@ -314,7 +314,7 @@ namespace MenuHelper::Submenus
 			}
 			const bool changed = std::ranges::any_of(changes, [](const auto& a_change) {
 				const auto item = Registry::Get().FindItem(a_change.first);
-				return item && item->value != a_change.second;
+				return item && (item->flags & MENUHELPER_FLAG_RESTART) && item->value != a_change.second;
 			});
 			if (changed) {
 				Dialogs::ShowMessageBox(kModName, kRestartNoticeText, { kOkText }, nullptr);
@@ -554,6 +554,7 @@ namespace MenuHelper::Submenus
 					obj.SetMember("decimals", Value(item.Decimals()));
 					obj.SetMember("format", Value(format.c_str()));
 					obj.SetMember("decimalSeparator", Value(separator.c_str()));
+					obj.SetMember("hideValue", Value((item.flags & MENUHELPER_FLAG_HIDE_VALUE) != 0));
 				}
 				a_items.PushBack(obj);
 			}

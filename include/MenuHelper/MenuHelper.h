@@ -6,7 +6,7 @@
 extern "C" {
 #endif
 
-#define MENUHELPER_API_VERSION 1u
+#define MENUHELPER_API_VERSION 2u
 
 typedef uint32_t MenuHelper_EntryId;
 typedef uint32_t MenuHelper_MenuId;
@@ -75,7 +75,9 @@ enum MenuHelper_ItemFlag {
 	MENUHELPER_FLAG_HOTKEY_GAMEPAD = 1u << 4,   /* Hotkey: allow gamepad buttons. */
 	/* Value items: the change takes effect after a game restart. When the player leaves the menu or Settings
 	   page after changing such an item, MenuHelper tells them so in a message box. */
-	MENUHELPER_FLAG_RESTART = 1u << 5
+	MENUHELPER_FLAG_RESTART = 1u << 5,
+	/* Slider: show only the slider, like vanilla Settings sliders, without its value next to it. API version 2. */
+	MENUHELPER_FLAG_HIDE_VALUE = 1u << 6
 };
 
 /* Hotkeys
@@ -276,6 +278,9 @@ typedef struct MenuHelper_API {
 	/* See MenuHelper_SettingsDesc. A menu can be added more than once. DestroyMenu also removes it from Settings. */
 	MenuHelper_SettingsId (*AddToSettings)(const MenuHelper_SettingsDesc* desc);
 	int (*RemoveFromSettings)(MenuHelper_SettingsId settings);
+
+	/* API version 2. Turns flags (MenuHelper_ItemFlag bits) on or off for an item that was already added. */
+	int (*SetItemFlags)(MenuHelper_ItemId item, uint32_t flags, int on);
 } MenuHelper_API;
 
 /* Exported by MenuHelper.dll. Returns NULL when requestedVersion is 0 or newer than the installed MenuHelper.

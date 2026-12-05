@@ -69,6 +69,11 @@ bool Function SetItemLabel(int aiItem, string asLabel) global native
 bool Function SetItemDescription(int aiItem, string asDescription) global native
 bool Function SetItemEnabled(int aiItem, bool abEnabled) global native
 bool Function SetItemVisible(int aiItem, bool abVisible) global native
+; API version 2. abRestart: changing the item needs a game restart. When the player leaves the menu or Settings
+; page after changing it, a message box tells them so.
+bool Function SetItemRestart(int aiItem, bool abRestart) global native
+; API version 2. Sliders only: abHidden shows only the slider, like vanilla Settings sliders, without its value.
+bool Function SetItemValueHidden(int aiItem, bool abHidden) global native
 bool Function SetItemValue(int aiItem, float afValue) global native
 float Function GetItemValue(int aiItem) global native
 bool Function SetItemColor(int aiItem, int aiColor) global native

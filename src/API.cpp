@@ -140,6 +140,11 @@ namespace
 		return RefreshMenuIf(Registry::Get().SetItemVisible(a_item, a_visible != 0));
 	}
 
+	int SetItemFlags(MenuHelper_ItemId a_item, std::uint32_t a_flags, int a_on)
+	{
+		return RefreshMenuIf(Registry::Get().SetItemFlags(a_item, a_flags, a_on != 0));
+	}
+
 	int SetItemValue(MenuHelper_ItemId a_item, double a_value)
 	{
 		return RefreshMenuIf(Registry::Get().SetItemValue(a_item, a_value));
@@ -306,6 +311,7 @@ namespace
 		.RegisterActionListener = RegisterActionListener,
 		.AddToSettings = AddToSettings,
 		.RemoveFromSettings = RemoveFromSettings,
+		.SetItemFlags = SetItemFlags,
 	};
 }
 

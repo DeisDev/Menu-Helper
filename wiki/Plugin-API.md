@@ -54,7 +54,7 @@ void Register()
 | `AddEntry`, `RemoveEntry`, `SetEntryLabel`, `SetEntryEnabled` | Entries in the main menu, pause menu, or both. |
 | `CreateMenu`, `DestroyMenu` | Menus of items or of text pages. |
 | `AddItem`, `RemoveItem` | Items in a menu. |
-| `SetItemLabel`, `SetItemDescription`, `SetItemEnabled`, `SetItemVisible`, `SetItemValue`, `GetItemValue` | Read or change an item. |
+| `SetItemLabel`, `SetItemDescription`, `SetItemEnabled`, `SetItemVisible`, `SetItemFlags`, `SetItemValue`, `GetItemValue` | Read or change an item. `SetItemFlags` needs API version 2. |
 | `OpenMenu`, `CloseMenu` | Open or close a menu while the main or pause menu is open. |
 | `ChangeVanillaEntry`, `RemoveVanillaChange` | Hide or move a vanilla entry. |
 | `AddToSettings`, `RemoveFromSettings` | Show a menu in the game's Settings. See [Vanilla Settings](https://github.com/DeisDev/Menu-Helper/wiki/Vanilla-Settings). |
@@ -89,6 +89,7 @@ void Register()
 - A button with `submenu` opens that menu. Esc goes back one level.
 - `SetItemValue` does not call `onChange`.
 - Give a value item `MENUHELPER_FLAG_RESTART` when changing it needs a game restart. When the player leaves the menu or Settings page after changing one, a message box tells them to restart.
+- Give a slider `MENUHELPER_FLAG_HIDE_VALUE` to show only the slider, like vanilla Settings sliders.
 - Labels are plain text.
 
 ## Saved values

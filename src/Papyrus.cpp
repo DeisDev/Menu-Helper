@@ -258,6 +258,8 @@ namespace MenuHelper::Papyrus
 
 		bool         SetItemEnabled(std::monostate, std::int32_t a_item, bool a_enabled) { return Api().SetItemEnabled(ToId(a_item), a_enabled) != 0; }
 		bool         SetItemVisible(std::monostate, std::int32_t a_item, bool a_visible) { return Api().SetItemVisible(ToId(a_item), a_visible) != 0; }
+		bool         SetItemRestart(std::monostate, std::int32_t a_item, bool a_restart) { return Api().SetItemFlags(ToId(a_item), MENUHELPER_FLAG_RESTART, a_restart) != 0; }
+		bool         SetItemValueHidden(std::monostate, std::int32_t a_item, bool a_hidden) { return Api().SetItemFlags(ToId(a_item), MENUHELPER_FLAG_HIDE_VALUE, a_hidden) != 0; }
 		bool         SetItemValue(std::monostate, std::int32_t a_item, float a_value) { return Api().SetItemValue(ToId(a_item), a_value) != 0; }
 		float        GetItemValue(std::monostate, std::int32_t a_item) { return static_cast<float>(Api().GetItemValue(ToId(a_item))); }
 		bool         SetItemBits(std::monostate, std::int32_t a_item, std::int32_t a_value) { return Api().SetItemValue(ToId(a_item), FromPapyrusBits(a_value)) != 0; }
@@ -416,6 +418,8 @@ namespace MenuHelper::Papyrus
 		a_vm->BindNativeMethod(kScript, "SetItemDescription"sv, SetItemDescription, true);
 		a_vm->BindNativeMethod(kScript, "SetItemEnabled"sv, SetItemEnabled, true);
 		a_vm->BindNativeMethod(kScript, "SetItemVisible"sv, SetItemVisible, true);
+		a_vm->BindNativeMethod(kScript, "SetItemRestart"sv, SetItemRestart, true);
+		a_vm->BindNativeMethod(kScript, "SetItemValueHidden"sv, SetItemValueHidden, true);
 		a_vm->BindNativeMethod(kScript, "SetItemValue"sv, SetItemValue, true);
 		a_vm->BindNativeMethod(kScript, "GetItemValue"sv, GetItemValue, true);
 		a_vm->BindNativeMethod(kScript, "SetItemColor"sv, SetItemBits, true);
