@@ -43,10 +43,24 @@ enum MenuHelper_VanillaEntry {
 
 /* Where AddToSettings shows a menu: a vanilla Settings page, or a new category. */
 enum MenuHelper_SettingsPage {
-	MENUHELPER_SETTINGS_CATEGORY = -1, /* A new category after AUDIO that opens the menu. */
+	MENUHELPER_SETTINGS_CATEGORY = -1, /* A new category, shown as a Settings page. See MenuHelper_CategoryPosition. */
 	MENUHELPER_SETTINGS_GAMEPLAY = 0,
 	MENUHELPER_SETTINGS_DISPLAY = 2,
 	MENUHELPER_SETTINGS_AUDIO = 3
+};
+
+/* API version 2. MenuHelper_SettingsDesc flags. */
+enum MenuHelper_SettingsFlag {
+	/* Pages only: the menu's items take the place of the page's vanilla rows. Vanilla rows show only where a
+	   MENUHELPER_ITEM_VANILLA item of the menu puts them. */
+	MENUHELPER_SETTINGS_REPLACE = 1u << 0
+};
+
+/* API version 2. Where a category goes in the Settings category list. CONTROLS always stays second. */
+enum MenuHelper_CategoryPosition {
+	MENUHELPER_CATEGORY_LAST = 0,
+	MENUHELPER_CATEGORY_BEFORE_DISPLAY = 1,
+	MENUHELPER_CATEGORY_BEFORE_AUDIO = 2
 };
 
 enum MenuHelper_MenuKind {
@@ -64,7 +78,10 @@ enum MenuHelper_ItemType {
 	MENUHELPER_ITEM_COLOR = 6,    /* value is 0xAARRGGBB, edited with red, green and blue sliders */
 	MENUHELPER_ITEM_HEADER = 7,   /* label only, cannot be selected */
 	MENUHELPER_ITEM_TEXT = 8,     /* label and description, does nothing when pressed */
-	MENUHELPER_ITEM_TOPIC = 9     /* page of a MENUHELPER_MENU_PAGES menu: label is the title, description the text */
+	MENUHELPER_ITEM_TOPIC = 9,    /* page of a MENUHELPER_MENU_PAGES menu: label is the title, description the text */
+	/* API version 2. Settings only: a vanilla Gameplay or Display row, named by its text in MainMenu.swf as label,
+	   for example "$Actor Fade". The game keeps its value. Not shown in menus outside Settings. */
+	MENUHELPER_ITEM_VANILLA = 10
 };
 
 enum MenuHelper_ItemFlag {
@@ -195,6 +212,12 @@ typedef struct MenuHelper_SettingsDesc {
 	int32_t           page;       /* MenuHelper_SettingsPage */
 	MenuHelper_MenuId menu;       /* Required. A MENUHELPER_MENU_ITEMS menu. */
 	const char*       label;      /* Categories only, required there. Translated with the menu's modName. */
+	/* API version 2. */
+	uint32_t    flags;    /* MenuHelper_SettingsFlag bits. */
+	/* Pages only, optional: the items go right after the vanilla row with this text, for example "$Music". When the
+	   page has no such row, or this is NULL, they go at the end. */
+	const char* after;
+	uint32_t    position; /* Categories only: MenuHelper_CategoryPosition. */
 } MenuHelper_SettingsDesc;
 
 /* A vanilla message box, at the main menu or in game. The game shows one box at a time. */

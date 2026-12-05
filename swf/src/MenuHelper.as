@@ -47,7 +47,26 @@ package
 		private static const SETTINGS_VALUE_CHANGE:String = "onSettingsValueChange";
 		// Vanilla setting IDs are small numbers or form IDs of sound categories. Forms from plugins never start with 0xFF.
 		private static const SETTINGS_ID_BASE:uint = 0xFF000000;
-		private static const CATEGORY_MARKER:String = "menuHelperCategory";
+		private static const CATEGORY_PAGE:int = -1;
+		private static const POSITION_BEFORE_DISPLAY:uint = 1;
+		private static const POSITION_BEFORE_AUDIO:uint = 2;
+		private static const VANILLA_CONTROLS:int = 1;
+		private static const VANILLA_AUDIO:int = 3;
+		// The rows vanilla asks the game to fill for the Gameplay and Display pages (MainMenu.as RequestOptions). The game
+		// fills them by position, so any page can show them.
+		private static const GAMEPLAY_TEMPLATE:Array = [
+			["$Difficulty", 1, ["$Very Easy", "$Easy", "$Normal", "$Hard", "$Very Hard", "$Survival"]], ["$Invert Y", 2], ["$Look Sensitivity", 0],
+			["$Vibration", 2], ["$Controller", 2], ["$Save on Rest", 2], ["$Save on Wait", 2], ["$Save on Travel", 2],
+			["$Save in Pipboy", 1, ["$5 Mins", "$10 Mins", "$15 Mins", "$30 Mins", "$45 Mins", "$60 Mins", "$Disabled"]], ["$Companion Enabled", 2]];
+		private static const DISPLAY_TEMPLATE:Array = [
+			["$Actor Fade", 0], ["$Item Fade", 0], ["$Object Fade", 0], ["$Grass Fade", 0], ["$Crosshair", 2], ["$Dialogue Camera", 2],
+			["$Dialogue Subtitles", 2], ["$General Subtitles", 2], ["$Show Floating Markers", 2],
+			["$Show Active Effects On HUD", 1, ["$Disabled", "$Detrimental", "$All"]], ["$Settings_FrameCap", 1, ["$Settings_FrameCap_On", "$Settings_FrameCap_60"]],
+			["$Settings_FrameCap", 1, ["$Settings_FrameCap_On", "$Settings_FrameCap_40", "$Settings_FrameCap_60"]],
+			["$Settings_VisualFidelity", 1, ["$Settings_VisualFidelity_Low", "$Settings_VisualFidelity_High"]], ["$HUD Opacity", 0],
+			["$HUDColorR", 0], ["$HUDColorG", 0], ["$HUDColorB", 0], ["$PipboyColorR", 0], ["$PipboyColorG", 0], ["$PipboyColorB", 0]];
+		// Vanilla names the difficulty row after the menu it is in.
+		private static const VANILLA_TEXT_ALIASES:Object = {"$New Game Difficulty": "$Difficulty"};
 
 		private static const TARGET_LIST:String = "settingsCategoryList";
 		private static const TARGET_OPTIONS:String = "settingsList";
@@ -67,6 +86,7 @@ package
 		private static const TYPE_HEADER:uint = 7;
 		private static const TYPE_TEXT:uint = 8;
 		private static const TYPE_TOPIC:uint = 9;
+		private static const TYPE_VANILLA:uint = 10;
 
 		private static const LAYOUT_LIST:uint = 0;
 		private static const LAYOUT_OPTIONS:uint = 1;
@@ -128,6 +148,8 @@ package
 		private var settingsPage:Object;
 		private var settingsReady:Boolean;
 		private var categories:Array = new Array();
+		// The game's own page requests, without MenuHelper's wrappers, by vanilla page number.
+		private var vanillaRequests:Object;
 		private var categoryRows:uint;
 		private var categoryBorderHeight:Number = NaN;
 		private var resetReported:Boolean;
@@ -1242,8 +1264,10 @@ package
 				return;
 			}
 
+			this.vanillaRequests = new Object();
 			for each (request in SETTINGS_REQUESTS)
 			{
+				this.vanillaRequests[request[1]] = vanilla[request[0]];
 				vanilla[request[0]] = this.WrapSettingsRequest(vanilla[request[0]], request[1]);
 			}
 			vanilla[SETTINGS_VALUE_CHANGE] = this.WrapSettingsValueChange(vanilla[SETTINGS_VALUE_CHANGE]);
@@ -1253,23 +1277,24 @@ package
 			options.addEventListener(SELECTION_CHANGE, this.onSettingsSelectionChange);
 			options.addEventListener(OPTION_VALUE_CHANGE, this.onSettingsRowChange);
 			this.menu.OptionsPanel_mc.addEventListener(KeyboardEvent.KEY_DOWN, this.onSettingsKeyDown, true);
-			this.CategoryList().addEventListener(ITEM_PRESS, this.onCategoryPress);
+			// Before vanilla's own listener, which opens pages by row number.
+			this.CategoryList().addEventListener(ITEM_PRESS, this.onCategoryPress, false, 1);
 			this.settingsReady = true;
 			this.categories = this.codeObj.GetSettingsCategories() || new Array();
 			this.SyncCategoryRows();
 		}
 
-		// Vanilla fills the page's rows through BGSCodeObj, then shows them. MenuHelper rows go after the vanilla ones.
+		// Vanilla fills the page's rows through BGSCodeObj, then shows them. MenuHelper composes the page in place.
 		// The wrappers live in BGSCodeObj, so they must not capture it: the game frees the menu by clearing
 		// Menu_mc.BGSCodeObj when the menu closes, and a captured reference would keep it, and the menu, alive.
 		private function WrapSettingsRequest(request:Function, page:int):Function
 		{
 			var menu:MovieClip = this.menu;
-			var addRows:Function = this.AddSettingsRows;
+			var compose:Function = this.ComposeVanillaPage;
 			return function(... args):*
 			{
 				var result:* = request.apply(menu.BGSCodeObj, args);
-				addRows(page, args[0]);
+				compose(page, args[0]);
 				return result;
 			};
 		}
@@ -1284,35 +1309,149 @@ package
 			};
 		}
 
-		private function AddSettingsRows(page:int, entries:Array):void
+		private function ComposeVanillaPage(page:int, entries:Array):void
 		{
-			if (this.settingsPage == null || this.settingsPage.page != page)
-			{
-				this.settingsPage = {"page": page, "panel": this.menu.OptionsPanel_mc, "list": this.OptionsList(), "layout": LAYOUT_OPTIONS, "lastIndex": -1, "reportedId": 0};
-			}
-			this.settingsPage.rows = this.MakeSettingsRows(this.codeObj.GetSettingsItems(page));
-			for each (var row:Object in this.settingsPage.rows)
+			var rows:Array = this.ComposeSettingsPage(page, 0, entries.slice());
+			entries.length = 0;
+			for each (var row:Object in rows)
 			{
 				entries.push(row);
 			}
 		}
 
+		// The page's rows: its vanilla rows unless a menu replaces them, then each menu's rows, after the vanilla row it
+		// names or at the end. Vanilla items of menus show vanilla rows of any Gameplay or Display page.
+		private function ComposeSettingsPage(page:int, category:uint, vanilla:Array):Array
+		{
+			if (this.settingsPage == null || this.settingsPage.page != page || this.settingsPage.category != category)
+			{
+				this.settingsPage = {"page": page, "category": category, "panel": this.menu.OptionsPanel_mc, "list": this.OptionsList(), "layout": LAYOUT_OPTIONS, "lastIndex": -1, "reportedId": 0};
+			}
+			this.settingsPage.vanilla = vanilla;
+			var groups:Array = this.codeObj.GetSettingsItems(page, category) || new Array();
+			var replaced:Boolean = false;
+			for each (var group:Object in groups)
+			{
+				replaced = replaced || group.replace;
+			}
+			var result:Array = new Array();
+			if (!replaced)
+			{
+				for each (var entry:Object in vanilla)
+				{
+					if (entry.ID != undefined)
+					{
+						result.push(entry);
+					}
+				}
+			}
+			var rows:Array = new Array();
+			var placed:Array = new Array();
+			var pool:Object = null;
+			for each (group in groups)
+			{
+				var groupRows:Array = new Array();
+				for each (var item:Object in group.items)
+				{
+					if (item.itemType != TYPE_VANILLA)
+					{
+						var row:MenuHelperSettingsEntry = this.MakeSettingsRow(item, rows.length);
+						rows.push(row);
+						groupRows.push(row);
+						continue;
+					}
+					var found:Object = this.FindVanillaRow(vanilla, item.vanillaText);
+					if (found == null)
+					{
+						pool = pool || this.VanillaRowPool();
+						found = this.FindVanillaRow(pool.rows, item.vanillaText);
+					}
+					if (found == null || placed.indexOf(found) >= 0)
+					{
+						continue;
+					}
+					placed.push(found);
+					if (result.indexOf(found) >= 0)
+					{
+						result.splice(result.indexOf(found), 1);
+					}
+					groupRows.push(found);
+				}
+				var at:int = group.replace ? -1 : this.IndexOfVanillaRow(result, group.after);
+				var args:Array = [at < 0 ? result.length : at + 1, 0].concat(groupRows);
+				result.splice.apply(result, args);
+			}
+			this.settingsPage.rows = rows;
+			return result;
+		}
+
 		// Value rows get a defaultVal, so vanilla DEFAULTS reports them; rows without a live control show option 0.
-		private function MakeSettingsRows(items:Array):Array
+		private function MakeSettingsRow(item:Object, index:int):MenuHelperSettingsEntry
+		{
+			var row:MenuHelperSettingsEntry = new MenuHelperSettingsEntry(this.MovieTypeFor(item.itemType));
+			this.FillEntry(row, item);
+			this.FillOptionsEntry(row, item);
+			row.ID = SETTINGS_ID_BASE + index;
+			if (item.itemType >= TYPE_CHECKBOX && item.itemType <= TYPE_COLOR)
+			{
+				row.defaultVal = item.defaultValue;
+			}
+			return row;
+		}
+
+		private function VanillaText(text:String):String
+		{
+			return VANILLA_TEXT_ALIASES[text] != undefined ? VANILLA_TEXT_ALIASES[text] : text;
+		}
+
+		private function FindVanillaRow(rows:Array, text:String):Object
+		{
+			var index:int = this.IndexOfVanillaRow(rows, text);
+			return index >= 0 ? rows[index] : null;
+		}
+
+		private function IndexOfVanillaRow(rows:Array, text:String):int
+		{
+			if (text == null || text == "")
+			{
+				return -1;
+			}
+			for (var i:int = 0; i < rows.length; ++i)
+			{
+				if (rows[i].itemId == undefined && rows[i].ID != undefined && this.VanillaText(rows[i].text) == this.VanillaText(text))
+				{
+					return i;
+				}
+			}
+			return -1;
+		}
+
+		// The Gameplay and Display rows as the game fills them now.
+		private function VanillaRowPool():Object
+		{
+			var rows:Array = this.VanillaTemplate(0).concat();
+			this.vanillaRequests[0].call(this.menu.BGSCodeObj, rows);
+			var display:Array = this.VanillaTemplate(2);
+			this.vanillaRequests[2].call(this.menu.BGSCodeObj, display);
+			return {"rows": rows.concat(display)};
+		}
+
+		private function VanillaTemplate(page:int):Array
 		{
 			var rows:Array = new Array();
-			for (var i:int = 0; items != null && i < items.length; ++i)
+			if (page == VANILLA_AUDIO)
 			{
-				var item:Object = items[i];
-				var row:MenuHelperSettingsEntry = new MenuHelperSettingsEntry(this.MovieTypeFor(item.itemType));
-				this.FillEntry(row, item);
-				this.FillOptionsEntry(row, item);
-				row.ID = SETTINGS_ID_BASE + i;
-				if (item.itemType >= TYPE_CHECKBOX && item.itemType <= TYPE_COLOR)
+				rows.push({"text": "$Master", "movieType": 0});
+				return rows;
+			}
+			for each (var row:Array in (page == 0 ? GAMEPLAY_TEMPLATE : DISPLAY_TEMPLATE))
+			{
+				var entry:Object = {"text": row[0], "movieType": row[1]};
+				if (row.length > 2)
 				{
-					row.defaultVal = item.defaultValue;
+					entry.options = row[2].concat();
 				}
-				rows.push(row);
+				rows.push(entry);
 			}
 			return rows;
 		}
@@ -1323,18 +1462,12 @@ package
 			var list:Object = target.list;
 			var entries:Array = list.entryList;
 			var selected:Object = list.selectedEntry;
-			for (var i:int = entries.length - 1; i >= 0; --i)
+			var rows:Array = this.ComposeSettingsPage(target.page, target.category, target.vanilla);
+			entries.length = 0;
+			var index:int = -1;
+			for each (var row:Object in rows)
 			{
-				if (entries[i].itemId != undefined)
-				{
-					entries.splice(i, 1);
-				}
-			}
-			target.rows = this.MakeSettingsRows(this.codeObj.GetSettingsItems(target.page));
-			var index:int = entries.indexOf(selected);
-			for each (var row:Object in target.rows)
-			{
-				if (selected != null && selected.itemId != undefined && row.itemId == selected.itemId)
+				if (selected != null && (row == selected || (selected.itemId != undefined && row.itemId == selected.itemId)))
 				{
 					index = entries.length;
 				}
@@ -1403,7 +1536,7 @@ package
 			}
 			for (var i:int = 0; i < a.length; ++i)
 			{
-				if (a[i].text != b[i].text || a[i].menuId != b[i].menuId)
+				if (a[i].text != b[i].text || a[i].menuId != b[i].menuId || a[i].position != b[i].position)
 				{
 					return false;
 				}
@@ -1413,17 +1546,12 @@ package
 
 		private function HasCategoryRows():Boolean
 		{
-			for each (var entry:Object in this.CategoryList().entryList)
-			{
-				if (entry != null && entry[CATEGORY_MARKER] != undefined)
-				{
-					return true;
-				}
-			}
-			return false;
+			var entries:Array = this.CategoryList().entryList;
+			return entries != null && entries.length > 0 && entries[0] is MenuHelperCategoryEntry;
 		}
 
-		// Mod categories go after the vanilla ones: vanilla opens its pages by row number.
+		// Mod categories go where their mods ask. Vanilla rows keep their vanilla position as vanillaIndex, and the row
+		// shown at a vanilla position takes vanilla's writes for it.
 		private function SyncCategoryRows():void
 		{
 			var list:Object = this.CategoryList();
@@ -1431,22 +1559,58 @@ package
 			{
 				return;
 			}
+			var vanilla:Array = new Array();
 			var entries:Array = list.entryList;
-			for (var i:int = entries.length - 1; i >= 0; --i)
+			for (var i:int = 0; i < entries.length; ++i)
 			{
-				if (entries[i] != null && entries[i][CATEGORY_MARKER] != undefined)
+				var old:Object = entries[i];
+				if (old is MenuHelperCategoryEntry)
 				{
-					entries.splice(i, 1);
+					if (old.vanillaIndex >= 0)
+					{
+						vanilla[old.vanillaIndex] = old;
+					}
+				}
+				else if (old != null)
+				{
+					vanilla[i] = new MenuHelperCategoryEntry(old.text, i, undefined, old.disabled == true, old.waitingForLoad == true);
 				}
 			}
+			var rows:Array = new Array();
+			for (i = 0; i < vanilla.length; ++i)
+			{
+				if (i == 2)
+				{
+					this.PushCategories(rows, POSITION_BEFORE_DISPLAY);
+				}
+				else if (i == VANILLA_AUDIO)
+				{
+					this.PushCategories(rows, POSITION_BEFORE_AUDIO);
+				}
+				if (vanilla[i] != null)
+				{
+					rows.push(vanilla[i]);
+				}
+			}
+			this.PushCategories(rows, 0);
+			for (i = 0; i < rows.length; ++i)
+			{
+				rows[i].slotOwner = i < vanilla.length ? vanilla[i] : null;
+			}
+			list.entryList = rows;
+			this.FitCategoryRows(list, rows.length);
+			list.InvalidateData();
+		}
+
+		private function PushCategories(rows:Array, position:uint):void
+		{
 			for each (var category:Object in this.categories)
 			{
-				var entry:Object = {"text": category.text};
-				entry[CATEGORY_MARKER] = category.menuId;
-				entries.push(entry);
+				if (category.position == position)
+				{
+					rows.push(new MenuHelperCategoryEntry(category.text, -1, category.menuId, false, false));
+				}
 			}
-			this.FitCategoryRows(list, entries.length);
-			list.InvalidateData();
 		}
 
 		// The vanilla category list has rows for the vanilla categories only. Rows are added the way BSScrollingList creates them.
@@ -1482,16 +1646,69 @@ package
 			list.border.height = this.categoryBorderHeight + first.height * (rows - this.categoryRows);
 		}
 
+		// Vanilla opens the page of the row number pressed, so MenuHelper opens pages that moved and mod categories itself.
 		private function onCategoryPress(event:Event):void
 		{
-			var entry:Object = this.CategoryList().selectedEntry;
-			if (entry == null || entry[CATEGORY_MARKER] == undefined || this.IsActive())
+			var list:Object = this.CategoryList();
+			var entry:MenuHelperCategoryEntry = list.selectedEntry as MenuHelperCategoryEntry;
+			if (entry == null || (entry.menuHelperCategory == undefined && entry.vanillaIndex == list.selectedIndex))
 			{
 				return;
 			}
-			event.stopPropagation();
-			this.PlaySound("PlayOKSound");
-			this.codeObj.OnCategoryPress(entry[CATEGORY_MARKER]);
+			event.stopImmediatePropagation();
+			if (this.IsActive() || entry.disabled || entry.vanillaIndex == VANILLA_CONTROLS)
+			{
+				return;
+			}
+			var rows:Array;
+			if (entry.menuHelperCategory != undefined)
+			{
+				rows = this.ComposeSettingsPage(CATEGORY_PAGE, entry.menuHelperCategory, new Array());
+			}
+			else
+			{
+				rows = this.VanillaTemplate(entry.vanillaIndex);
+				this.menu.BGSCodeObj[SETTINGS_REQUESTS[entry.vanillaIndex == VANILLA_AUDIO ? 2 : entry.vanillaIndex / 2][0]](rows);
+				for each (var audio:Object in (entry.vanillaIndex == VANILLA_AUDIO ? rows : []))
+				{
+					audio.movieType = 0;
+				}
+			}
+			rows = rows.filter(function(row:*, index:int, all:Array):Boolean { return row.ID != undefined; });
+			if (rows.length > 0)
+			{
+				this.ShowSettingsPage(rows);
+			}
+		}
+
+		// What vanilla's onSettingsListItemPress and StartState(OPTIONS_LISTS_STATE) do for a page.
+		private function ShowSettingsPage(rows:Array):void
+		{
+			var options:Object = this.OptionsList();
+			options.entryList = rows;
+			options.allowValueOverwrite = true;
+			options.InvalidateData();
+			options.allowValueOverwrite = false;
+			options.selectedIndex = 0;
+			this.menu.SettingsPanel_mc.gotoAndPlay("end");
+			this.CategoryList().disableSelection = true;
+			this.FindClass(GLOBAL_FUNC_CLASS).SetText(this.menu.OptionsPanel_mc.GuideText_tf, rows[0].guideText ? rows[0].guideText : "", false);
+			this.menu.SaveLoadHolder_mc.Panel_mc.continueMode = false;
+			this.SetCancelHint("$CANCEL");
+			this.menu.currentState = OPTIONS_LISTS_STATE;
+			this.menu.OptionsPanel_mc.gotoAndPlay("start");
+			this.menu.BGSCodeObj.PlayOKSound();
+		}
+
+		private function SetCancelHint(text:String):void
+		{
+			for each (var hint:Object in this.codeObj.GetButtonHintData())
+			{
+				if (hint != null && hint.PCKey == "Esc")
+				{
+					hint.ButtonText = text;
+				}
+			}
 		}
 
 		// Rows without a live control are routed like buttons, so their hidden control never changes.

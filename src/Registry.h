@@ -97,6 +97,9 @@ namespace MenuHelper
 		MenuHelper_MenuId     menu{ MENUHELPER_INVALID_ID };
 		std::string           modName;
 		std::string           label;
+		std::uint32_t         flags{ 0 };
+		std::string           after;
+		std::uint32_t         position{ MENUHELPER_CATEGORY_LAST };
 	};
 
 	class Registry

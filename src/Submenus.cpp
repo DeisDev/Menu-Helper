@@ -70,7 +70,6 @@ namespace MenuHelper::Submenus
 			kLog,
 			kGetSettingsCategories,
 			kGetSettingsItems,
-			kCategoryPress,
 			kSettingsReset,
 			kSettingsPageClosed
 		};
@@ -94,7 +93,6 @@ namespace MenuHelper::Submenus
 			std::pair{ "Log", Function::kLog },
 			std::pair{ "GetSettingsCategories", Function::kGetSettingsCategories },
 			std::pair{ "GetSettingsItems", Function::kGetSettingsItems },
-			std::pair{ "OnCategoryPress", Function::kCategoryPress },
 			std::pair{ "OnSettingsReset", Function::kSettingsReset },
 			std::pair{ "OnSettingsPageClosed", Function::kSettingsPageClosed },
 		};
@@ -503,11 +501,20 @@ namespace MenuHelper::Submenus
 			}
 		}
 
-		void AppendItems(Scaleform::GFx::Movie& a_movie, const Menu& a_menu, Value& a_items)
+		// Settings pages put vanilla rows in place of vanilla items; other menus leave them out.
+		void AppendItems(Scaleform::GFx::Movie& a_movie, const Menu& a_menu, Value& a_items, bool a_settings = false)
 		{
 			const std::string separator{ Translations::Lookup(kModName, kDecimalSeparatorText) };
 			for (const auto& item : a_menu.items) {
-				if (!item.Visible()) {
+				if (!item.Visible() || (item.type == MENUHELPER_ITEM_VANILLA && !a_settings)) {
+					continue;
+				}
+				if (item.type == MENUHELPER_ITEM_VANILLA) {
+					Value obj;
+					a_movie.CreateObject(&obj);
+					obj.SetMember("itemType", Value(item.type));
+					obj.SetMember("vanillaText", Value(item.label.c_str()));
+					a_items.PushBack(obj);
 					continue;
 				}
 				const auto        label = GFx::EscapeHtml(Translations::Lookup(item.modName, item.label));
@@ -904,6 +911,7 @@ namespace MenuHelper::Submenus
 				host->uiMovie->CreateObject(&category);
 				category.SetMember("text", Value(label.c_str()));
 				category.SetMember("menuId", Value(settings.menu));
+				category.SetMember("position", Value(settings.position));
 				a_result.PushBack(category);
 			}
 		}
@@ -924,9 +932,9 @@ namespace MenuHelper::Submenus
 			}
 		}
 
-		// Called by the template when vanilla builds the page, and again when MenuHelper refreshes it.
-		// Menus not yet on the page get onOpen first.
-		void GetSettingsItems(std::uint32_t a_hostBit, std::int32_t a_page, Value& a_result)
+		// Called by the template when it builds a page, and again when MenuHelper refreshes it. One group per menu on the
+		// page: {replace, after, items}. A category page holds only its menu. Menus not yet on the page get onOpen first.
+		void GetSettingsItems(std::uint32_t a_hostBit, std::int32_t a_page, MenuHelper_MenuId a_category, Value& a_result)
 		{
 			const auto host = GetHostMenu(a_hostBit);
 			if (!host) {
@@ -944,7 +952,12 @@ namespace MenuHelper::Submenus
 				CloseSettingsPage(a_hostBit);
 			}
 			host->uiMovie->CreateArray(&a_result);
-			for (const auto& settings : Registry::Get().Settings(a_hostBit, a_page)) {
+			auto attachments = Registry::Get().Settings(a_hostBit, a_page < 0 ? MENUHELPER_SETTINGS_CATEGORY : a_page);
+			if (a_page < 0) {
+				std::erase_if(attachments, [&](const SettingsAttachment& a_settings) { return a_settings.menu != a_category; });
+				attachments.resize(std::min<std::size_t>(attachments.size(), 1));
+			}
+			for (const auto& settings : attachments) {
 				auto menu = Registry::Get().FindMenu(settings.menu);
 				if (menu && !std::ranges::contains(shown, menu->id)) {
 					shown.push_back(menu->id);
@@ -954,7 +967,15 @@ namespace MenuHelper::Submenus
 					}
 				}
 				if (menu) {
-					AppendItems(*host->uiMovie, *menu, a_result);
+					Value group;
+					Value items;
+					host->uiMovie->CreateObject(&group);
+					host->uiMovie->CreateArray(&items);
+					AppendItems(*host->uiMovie, *menu, items, true);
+					group.SetMember("replace", Value(a_page < 0 || (settings.flags & MENUHELPER_SETTINGS_REPLACE) != 0));
+					group.SetMember("after", Value(settings.after.c_str()));
+					group.SetMember("items", items);
+					a_result.PushBack(group);
 				}
 			}
 			const std::scoped_lock l{ g_lock };
@@ -1146,13 +1167,8 @@ namespace MenuHelper::Submenus
 						}
 						break;
 					case Function::kGetSettingsItems:
-						if (a_params.retVal && first) {
-							GetSettingsItems(hostBit, static_cast<std::int32_t>(*first), *a_params.retVal);
-						}
-						break;
-					case Function::kCategoryPress:
-						if (first && Registry::Get().FindMenu(*first)) {
-							QueueOpen(hostBit, *first);
+						if (a_params.retVal && a_params.argCount > 0) {
+							GetSettingsItems(hostBit, static_cast<std::int32_t>(GFx::ToNumber(a_params.args[0]).value_or(0.0)), ArgId(a_params, 1).value_or(MENUHELPER_INVALID_ID), *a_params.retVal);
 						}
 						break;
 					case Function::kSettingsReset:

@@ -61,6 +61,9 @@ Shows a menu in the game's Settings. See [Vanilla Settings](https://github.com/D
 | `menu` | Required. An items menu. |
 | `label` | Required for categories. |
 | `menus` | `"main"`, `"pause"` or both. Default: both. |
+| `replace` | Pages: `true` hides the page's vanilla rows. |
+| `after` | Pages: vanilla row text, for example `"$Music"`. The items go right after it. |
+| `position` | Categories: `"last"` (default), `"beforeDisplay"` or `"beforeAudio"`. |
 
 ## Menus
 
@@ -73,8 +76,8 @@ Shows a menu in the game's Settings. See [Vanilla Settings](https://github.com/D
 
 | Field | Use |
 | --- | --- |
-| `type` | `button`, `checkbox`, `stepper`, `slider`, `dropdown`, `hotkey`, `color`, `header`, `text`, `topic` |
-| `label` | Required. |
+| `type` | `button`, `checkbox`, `stepper`, `slider`, `dropdown`, `hotkey`, `color`, `header`, `text`, `topic`, `vanilla` |
+| `label` | Required. For `vanilla`, the vanilla Settings row's text, for example `"$Actor Fade"`. |
 | `description` | Text shown next to the list. |
 | `text` | Topic text. |
 | `saveKey` | Required for value items. |

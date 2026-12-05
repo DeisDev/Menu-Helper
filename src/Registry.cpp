@@ -48,6 +48,7 @@ namespace MenuHelper
 				case MENUHELPER_ITEM_HEADER:
 				case MENUHELPER_ITEM_TEXT:
 				case MENUHELPER_ITEM_TOPIC:
+				case MENUHELPER_ITEM_VANILLA:
 					return true;
 				case MENUHELPER_ITEM_STEPPER:
 				case MENUHELPER_ITEM_DROPDOWN:
@@ -485,6 +486,10 @@ namespace MenuHelper
 			REX::WARN("rejected Settings category of menu {}: it has no label", a_desc.menu);
 			return MENUHELPER_INVALID_ID;
 		}
+		if (a_desc.position > MENUHELPER_CATEGORY_BEFORE_AUDIO) {
+			REX::WARN("rejected Settings category of menu {}: position {} is invalid", a_desc.menu, a_desc.position);
+			return MENUHELPER_INVALID_ID;
+		}
 		const std::scoped_lock l{ _lock };
 		const auto             menu = std::ranges::find(_menus, a_desc.menu, &Menu::id);
 		if (menu == _menus.end() || menu->internal || menu->kind != MENUHELPER_MENU_ITEMS) {
@@ -497,8 +502,13 @@ namespace MenuHelper
 		settings.page = a_desc.page;
 		settings.menu = a_desc.menu;
 		settings.modName = menu->modName;
+		settings.flags = page ? a_desc.flags & MENUHELPER_SETTINGS_REPLACE : 0;
+		if (page && a_desc.after) {
+			settings.after = a_desc.after;
+		}
 		if (!page) {
 			settings.label = a_desc.label;
+			settings.position = a_desc.position;
 			Translations::AddToTemplate(settings.modName, settings.label);
 		}
 		_settings.push_back(std::move(settings));

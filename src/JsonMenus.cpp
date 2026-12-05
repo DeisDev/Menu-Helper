@@ -74,6 +74,9 @@ namespace MenuHelper::JsonMenus
 			std::string                menu;
 			std::optional<std::string> label;
 			std::vector<std::string>   menus{ "main", "pause" };
+			bool                       replace{ false };
+			std::optional<std::string> after;
+			std::optional<std::string> position;
 		};
 
 		struct JsonVersion
@@ -112,6 +115,13 @@ namespace MenuHelper::JsonMenus
 			std::pair{ "header"sv, MENUHELPER_ITEM_HEADER },
 			std::pair{ "text"sv, MENUHELPER_ITEM_TEXT },
 			std::pair{ "topic"sv, MENUHELPER_ITEM_TOPIC },
+			std::pair{ "vanilla"sv, MENUHELPER_ITEM_VANILLA },
+		};
+
+		constexpr std::array kCategoryPositions{
+			std::pair{ "last"sv, MENUHELPER_CATEGORY_LAST },
+			std::pair{ "beforeDisplay"sv, MENUHELPER_CATEGORY_BEFORE_DISPLAY },
+			std::pair{ "beforeAudio"sv, MENUHELPER_CATEGORY_BEFORE_AUDIO },
 		};
 
 		constexpr std::array kVanillaEntries{
@@ -393,10 +403,22 @@ namespace MenuHelper::JsonMenus
 				if (category != json.label.has_value()) {
 					problems.Add(field + ".label", "categories need a label, pages have none");
 				}
+				if (category && (json.replace || json.after)) {
+					problems.Add(field, "replace and after are for pages only");
+				}
+				if (!category && json.position) {
+					problems.Add(field + ".position", "is for categories only");
+				}
+				const auto position = json.position ? std::ranges::find(kCategoryPositions, std::string_view{ *json.position }, &std::pair<std::string_view, MenuHelper_CategoryPosition>::first) : kCategoryPositions.begin();
+				if (position == kCategoryPositions.end()) {
+					problems.Add(field + ".position", "must be \"last\", \"beforeDisplay\" or \"beforeAudio\"");
+				}
 				MenuHelper_SettingsDesc desc{};
 				desc.structSize = sizeof(desc);
 				desc.menus = MenuBits(json.menus, problems, field);
 				desc.page = page != kSettingsPages.end() ? page->second : MENUHELPER_SETTINGS_CATEGORY;
+				desc.flags = json.replace ? MENUHELPER_SETTINGS_REPLACE : 0;
+				desc.position = position != kCategoryPositions.end() ? position->second : MENUHELPER_CATEGORY_LAST;
 				settings.emplace_back(desc, &json);
 			}
 			if (!problems.Ok()) {
@@ -427,6 +449,7 @@ namespace MenuHelper::JsonMenus
 			for (auto& [desc, json] : settings) {
 				desc.menu = ids[json->menu];
 				desc.label = json->label ? json->label->c_str() : nullptr;
+				desc.after = json->after ? json->after->c_str() : nullptr;
 				if (registry.AddSettings(desc) == MENUHELPER_INVALID_ID) {
 					REX::ERROR("{}: menu {} could not be added to Settings", display, json->menu);
 				}

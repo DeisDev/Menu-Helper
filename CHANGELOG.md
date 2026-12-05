@@ -30,6 +30,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - Mods can add their settings to the game's Gameplay, Display and Audio pages, or add their own Settings category.
 - Settings can be marked as needing a restart; players are told to restart after changing one. Plugins and Papyrus scripts can also change this after adding an item.
 - Sliders can hide their value to look like vanilla Settings sliders.
+- Mods can rearrange the game's Settings: move vanilla rows to other pages, replace a page's rows, place items after a vanilla row, and put new categories before DISPLAY or AUDIO.
 
 ### Fixed
 

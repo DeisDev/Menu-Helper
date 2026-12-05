@@ -78,6 +78,7 @@ void Register()
 | Header | A row that cannot be selected | none |
 | Text | A row that shows its description | none |
 | Topic | A page of a pages menu | none |
+| Vanilla | A vanilla Settings row, named by its text. Settings only. See [Vanilla Settings](https://github.com/DeisDev/Menu-Helper/wiki/Vanilla-Settings). | kept by the game |
 
 ## Rules
 
