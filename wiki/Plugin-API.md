@@ -88,6 +88,7 @@ void Register()
 - `onSelect` runs when an item becomes the selected row.
 - A button with `submenu` opens that menu. Esc goes back one level.
 - `SetItemValue` does not call `onChange`.
+- Give a value item `MENUHELPER_FLAG_RESTART` when changing it needs a game restart. When the player leaves the menu or Settings page after changing one, a message box tells them to restart.
 - Labels are plain text.
 
 ## Saved values

@@ -72,7 +72,10 @@ enum MenuHelper_ItemFlag {
 	MENUHELPER_FLAG_HASALPHA = 1u << 1,         /* Color: also edit the alpha channel. */
 	MENUHELPER_FLAG_HOTKEY_MODIFIERS = 1u << 2, /* Hotkey: allow Shift, Ctrl and Alt combinations. */
 	MENUHELPER_FLAG_HOTKEY_MOUSE = 1u << 3,     /* Hotkey: allow mouse buttons. */
-	MENUHELPER_FLAG_HOTKEY_GAMEPAD = 1u << 4    /* Hotkey: allow gamepad buttons. */
+	MENUHELPER_FLAG_HOTKEY_GAMEPAD = 1u << 4,   /* Hotkey: allow gamepad buttons. */
+	/* Value items: the change takes effect after a game restart. When the player leaves the menu or Settings
+	   page after changing such an item, MenuHelper tells them so in a message box. */
+	MENUHELPER_FLAG_RESTART = 1u << 5
 };
 
 /* Hotkeys

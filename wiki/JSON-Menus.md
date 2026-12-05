@@ -84,6 +84,7 @@ Shows a menu in the game's Settings. See [Vanilla Settings](https://github.com/D
 | `options` | Required for steppers and dropdowns. |
 | `modifiers`, `mouse`, `gamepad` | Hotkey options. |
 | `alpha` | Color with alpha. |
+| `restart` | The change needs a game restart. The player is told when they leave the menu. |
 | `menu` | Buttons: menu to open. |
 | `action` | Buttons and hotkeys: reported when pressed. |
 | `papyrus` | Buttons and hotkeys: global Papyrus function to call, `"Script.Function"`. |

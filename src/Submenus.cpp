@@ -26,6 +26,8 @@ namespace MenuHelper::Submenus
 		constexpr const char* kResetPrompt = "$Reset settings to default values?";
 		constexpr const char* kDecimalSeparatorText = "$MenuHelper_DecimalSeparator";
 		constexpr const char* kHotkeyPromptText = "$MenuHelper_HotkeyPrompt";
+		constexpr const char* kRestartNoticeText = "$MenuHelper_RestartNotice";
+		constexpr const char* kOkText = "$MenuHelper_OK";
 		constexpr std::int32_t kNoSwatch = -1;
 		// At 1.0 the color filter doubles every channel; 0.5 shows the color as given.
 		constexpr float        kTrueColorBrightness = 0.5F;
@@ -176,6 +178,13 @@ namespace MenuHelper::Submenus
 		std::array<MenuHelper_MenuId, 2> g_colorEditors{};
 		std::array<MenuHelper_ItemId, 2> g_colorParents{};
 		std::map<MenuHelper_BoxId, std::function<void(bool)>> g_confirms;
+		// Values of MENUHELPER_FLAG_RESTART items before the player first changed them since their menu opened.
+		struct RestartChange
+		{
+			MenuHelper_MenuId menu;
+			double            before;
+		};
+		std::map<MenuHelper_ItemId, RestartChange> g_restartChanges;
 		// Page images, kept while a host menu is open. The game's image loader only serves registered textures.
 		struct Image
 		{
@@ -288,6 +297,30 @@ namespace MenuHelper::Submenus
 			}
 		}
 
+		// Tells the player once when restart items of the closed menus hold other values than when the menus opened.
+		void NoticeRestart(std::span<const MenuHelper_MenuId> a_closed)
+		{
+			std::vector<std::pair<MenuHelper_ItemId, double>> changes;
+			{
+				const std::scoped_lock l{ g_lock };
+				for (auto it = g_restartChanges.begin(); it != g_restartChanges.end();) {
+					if (std::ranges::contains(a_closed, it->second.menu)) {
+						changes.emplace_back(it->first, it->second.before);
+						it = g_restartChanges.erase(it);
+					} else {
+						++it;
+					}
+				}
+			}
+			const bool changed = std::ranges::any_of(changes, [](const auto& a_change) {
+				const auto item = Registry::Get().FindItem(a_change.first);
+				return item && item->value != a_change.second;
+			});
+			if (changed) {
+				Dialogs::ShowMessageBox(kModName, kRestartNoticeText, { kOkText }, nullptr);
+			}
+		}
+
 		void ResolveConfirm(MenuHelper_BoxId a_id, bool a_result)
 		{
 			std::function<void(bool)> done;
@@ -348,6 +381,7 @@ namespace MenuHelper::Submenus
 				ResolveConfirm(id, false);
 			}
 			std::ranges::for_each(open | std::views::reverse, NotifyClosed);
+			NoticeRestart(open);
 			ReleaseImages();
 			SavedValues::Flush();
 		}
@@ -622,6 +656,10 @@ namespace MenuHelper::Submenus
 
 		void CommitValue(MenuHelper_ItemId a_item, double a_value, bool a_save = true)
 		{
+			if (const auto before = Registry::Get().FindItem(a_item); before && (before->flags & MENUHELPER_FLAG_RESTART)) {
+				const std::scoped_lock l{ g_lock };
+				g_restartChanges.try_emplace(a_item, RestartChange{ before->menu, before->value });
+			}
 			if (Registry::Get().SetItemValue(a_item, a_value, a_save) == MENUHELPER_INVALID_ID) {
 				return;
 			}
@@ -880,6 +918,7 @@ namespace MenuHelper::Submenus
 			}
 			std::ranges::for_each(closed, NotifyClosed);
 			if (!closed.empty()) {
+				NoticeRestart(closed);
 				SavedValues::Flush();
 			}
 		}
@@ -980,6 +1019,7 @@ namespace MenuHelper::Submenus
 			}
 			Hotkeys::CancelCapture(a_menu);
 			NotifyClosed(a_menu);
+			NoticeRestart(std::span{ &a_menu, 1 });
 			SavedValues::Flush();
 		}
 

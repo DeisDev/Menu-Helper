@@ -28,6 +28,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - Plugins and JSON menus made for an older Menu Helper keep working with newer versions.
 - Papyrus scripts can read the installed API version with `GetAPIVersion`.
 - Mods can add their settings to the game's Gameplay, Display and Audio pages, or add their own Settings category.
+- Settings can be marked as needing a restart; players are told to restart after changing one.
 
 ### Fixed
 

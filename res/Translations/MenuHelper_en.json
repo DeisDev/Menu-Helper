@@ -14,6 +14,10 @@
 	"$MenuHelper_Green": "GREEN",
 	"$MenuHelper_Blue": "BLUE",
 	"$MenuHelper_Alpha": "ALPHA",
+	// Shown in a message box after the player leaves a menu where they changed a setting that needs a restart.
+	"$MenuHelper_RestartNotice": "Some changes take effect after you restart the game.",
+	// Button that closes a message box.
+	"$MenuHelper_OK": "OK",
 	// Decimal separator of slider values, for example "," in German.
 	"$MenuHelper_DecimalSeparator": "."
 }
